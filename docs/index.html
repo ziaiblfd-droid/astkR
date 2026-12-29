@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>astkR 使用手册</title><meta name="description" content="用 iMEF1 学习 astkR：从 RNA-seq、ChIP-seq 到差异剪接、序列特征、功能富集、表观分析与机器学习。">
+<link rel="icon" href="icons/dna.svg"><link rel="stylesheet" href="style.css"><script defer src="manual.js"></script></head>
+<body><header><div class="top">
+<button id="menu" title="章节目录" aria-label="章节目录" aria-expanded="false"><img class="icon" src="icons/menu.svg" alt=""></button>
+<a class="brand" href="#intro"><img class="icon" src="icons/dna.svg" alt="">astkR</a><span class="version">0.6.1</span>
+<span class="title">中文使用手册</span>
+<button id="search" title="搜索文档" aria-label="搜索文档"><img class="icon" src="icons/search.svg" alt=""><span>搜索文档</span><kbd>/</kbd></button>
+<a class="repo" href="https://github.com/ziaiblfd-droid/astkR" aria-label="GitHub"><img class="icon" src="icons/github.svg" alt=""><span>GitHub</span></a></div></header>
+<div class="layout"><nav aria-label="章节目录"><h3>入门指南</h3>
+  <a href="#intro"><span>01</span>软件介绍</a>
+  <a href="#install"><span>02</span>安装与自检</a><h3>数据准备</h3>
+  <a href="#design"><span>03</span>iMEF1 实验设计</a>
+  <a href="#rna"><span>04</span>RNA-seq 定量</a>
+  <a href="#chip"><span>05</span>ChIP-seq 信号</a>
+  <a href="#samples"><span>06</span>样本表与预检</a><h3>分析流程</h3>
+  <a href="#events"><span>07</span>事件与差异剪接</a>
+  <a href="#plots"><span>08</span>图表解读</a>
+  <a href="#sequence"><span>09</span>序列特征</a>
+  <a href="#go"><span>10</span>功能富集与比较</a>
+  <a href="#epi"><span>11</span>表观特征</a>
+  <a href="#ml"><span>12</span>机器学习</a><h3>查阅与下载</h3>
+  <a href="#files"><span>13</span>示例下载与结果索引</a>
+  <a href="#help"><span>14</span>常见问题与引用</a></nav><main><section id="intro"><div class="crumb">入门指南<img class="icon" src="icons/chevron-right.svg" alt="">软件介绍</div>
+  <h1>astkR 使用手册</h1>
+<p>用 R 分析可变剪接。以小鼠 <strong>iMEF1</strong> 为例，先找出处理前后发生变化的剪接事件，再结合序列和 H3K4me3 信号，观察哪些特征与外显子包含水平有关。</p>
+<div class="actions"><a href="#install">安装与自检</a><a href="#design">开始 iMEF1 实例</a></div>
+
+<h2 id="intro-1">从哪里开始</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>手上已有的数据</th>
+<th>第一步</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>暂时没有数据</td>
+<td><a href="#install">安装 astkR，运行内置小例子</a></td>
+</tr>
+<tr>
+<td>RNA-seq 和 ChIP-seq 的 FASTQ</td>
+<td><a href="#design">确认分组、准备参考文件</a>，再分别<a href="#rna">定量</a>和<a href="#chip">生成信号轨道</a></td>
+</tr>
+<tr>
+<td>转录本 quant.sf 和匹配 GTF</td>
+<td><a href="#samples">填写样本表</a>，可以直接做差异剪接</td>
+</tr>
+<tr>
+<td>另有基因组 FASTA 或 BigWig</td>
+<td>核心分析后加入<a href="#sequence">序列</a>或<a href="#epi">表观特征</a></td>
+</tr>
+<tr>
+<td>已有 astkR 的 result.rds</td>
+<td><a href="#events">读取已有结果</a>，从所需模块继续</td>
+</tr>
+</tbody></table></div>
+<h2 id="intro-2">先读懂一个事件</h2>
+<p>同一个基因可以产生不同转录本。以下是一个外显子跳跃事件（SE）：两种转录本的区别是中间那段外显子是否被保留。</p>
+<div class="splice"><div><span>包含</span><b></b><i></i><b></b><i></i><b></b><output id="inc">75 TPM</output></div><div><span>跳跃</span><b></b><i class="skip"></i><b></b><output id="exc">25 TPM</output></div><label>模拟 PSI <input type="range" aria-label="模拟包含比例" id="psi" value="75" min="0" max="100"><strong id="ratio">0.75</strong></label></div>
+
+<p>把两种转录本的总丰度固定为 100 TPM，包含型占 75 TPM 时，PSI 就是 0.75。真实事件可能涉及更多转录本。PSI 描述一个样本的包含比例，ΔPSI 描述两个条件之间的平均比例差。</p>
+<h2 id="intro-3">能回答哪些问题</h2>
+<ol>
+<li><strong>哪些事件改变了？</strong> 从注释定义七类事件，计算 PSI、ΔPSI 和经验 P 值，输出显著事件表、热图、PCA、火山图等。</li>
+<li><strong>这些事件有何特点？</strong> 比较高低 PSI 组的剪接位点强度、GC、长度和表观信号；对显著事件关联基因做过度代表分析。</li>
+<li><strong>特征能否区分高低 PSI？</strong> 用 RF、SVM 或 KNN 在未参与训练的基因上评估分类表现。</li>
+</ol>
+<blockquote>
+<p>astkR 是借鉴 <a href="https://huang-sh.github.io/astk-doc/#/zh-cn/content/epi_analysis">ASTK</a> 框架的独立 R 实现，不是原版命令行软件。它不直接读 FASTQ、不发现注释外的新剪接位点，也不包含 NEASE、GSEA、GO 聚类、Motif 搜索或 ChromHMM。</p>
+</blockquote>
+
+  <footer>
+  <a class="next" href="#install">安装与自检<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="install"><div class="crumb">入门指南<img class="icon" src="icons/chevron-right.svg" alt="">安装与自检</div>
+  <h1>安装与自检</h1>
+<p>先让一个不需要联网下载样本的例子跑通，再安装自己要用的模块。以下代码在 <strong>R 控制台</strong>运行。首次安装需要联网，之后只需加载包。</p>
+<h2 id="install-1">安装 R 与本体</h2>
+<p>从 <a href="https://cran.r-project.org/">CRAN</a> 选择操作系统并安装 64 位 R，可再安装 <a href="https://posit.co/download/rstudio-desktop/">RStudio Desktop</a>。本体要求 R ≥ 4.1；可选包可能需要更高版本。核心分析不依赖原版 ASTK、Python 或 Conda。</p>
+<pre><code class="language-r">options(repos = c(CRAN = &quot;https://cloud.r-project.org&quot;))
+install.packages(&quot;jsonlite&quot;)
+url &lt;- &quot;https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz&quot;
+pkg &lt;- file.path(tempdir(), basename(url))
+download.file(url, pkg, mode = &quot;wb&quot;)
+install.packages(pkg, repos = NULL, type = &quot;source&quot;)
+library(astkR)
+packageVersion(&quot;astkR&quot;)
+</code></pre>
+<p>也可手动<a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz">下载 astkR_0.6.1.tar.gz</a>。不要解压或选择 GitHub 自动生成的 Source code。装好 jsonlite 后，运行 <code>install.packages(file.choose(), repos = NULL, type = &quot;source&quot;)</code>，选择下载的文件。更新旧版前请重启 R。</p>
+<h2 id="install-2">用模拟数据自检</h2>
+<pre><code class="language-r">library(astkR)
+source(system.file(&quot;examples&quot;, &quot;demo.R&quot;, package = &quot;astkR&quot;))
+</code></pre>
+<p>应看到一行 <code>mean_ctrl = 0.25</code>、<code>mean_case = 0.75</code>、<code>dpsi = 0.5</code>。这里仅有一个人工构造的 SE 事件，用来检查安装和差值方向，不能用于推断显著性。</p>
+<h2 id="install-3">按模块补装依赖</h2>
+<p>序列模块无需额外 R 包。<code>data.table</code> 可加速读写。要跑完整小鼠实例，在相同 R 环境中依次执行：</p>
+<pre><code class="language-r">install.packages(c(&quot;data.table&quot;, &quot;BiocManager&quot;, &quot;randomForest&quot;, &quot;e1071&quot;, &quot;FNN&quot;),
+                 repos = &quot;https://cloud.r-project.org&quot;)
+# BigWig 依赖
+BiocManager::install(c(&quot;GenomicRanges&quot;,&quot;IRanges&quot;,&quot;S4Vectors&quot;),
+                     ask = FALSE, update = FALSE)
+install.packages(&quot;cpp11bigwig&quot;, repos = &quot;https://cloud.r-project.org&quot;)
+stopifnot(packageVersion(&quot;cpp11bigwig&quot;) &gt;= &quot;0.3.1&quot;)
+# 小鼠 GO
+BiocManager::install(c(&quot;AnnotationDbi&quot;,&quot;clusterProfiler&quot;,&quot;org.Mm.eg.db&quot;),
+                     ask = FALSE, update = FALSE)
+</code></pre>
+<p>只用随机森林需要 <code>randomForest</code>；SVM 用 <code>e1071</code>，KNN 用 <code>FNN</code>。人类分析另装 <code>org.Hs.eg.db</code>，Reactome 另装 <code>ReactomePA</code>，均通过 <code>BiocManager::install()</code>。KEGG 需要在线查询。</p>
+<pre><code class="language-r">pkgs &lt;- c(&quot;astkR&quot;,&quot;jsonlite&quot;,&quot;cpp11bigwig&quot;,&quot;clusterProfiler&quot;,
+          &quot;org.Mm.eg.db&quot;,&quot;randomForest&quot;,&quot;e1071&quot;,&quot;FNN&quot;)
+vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)
+</code></pre>
+<p>需要的项目应为 <code>TRUE</code>。缺少二进制包时，Windows 编译某些依赖可能需要匹配 R 版本的 <a href="https://cran.r-project.org/bin/windows/Rtools/">Rtools</a>，macOS 可能需要命令行开发工具。Linux 请按错误信息补齐编译器和开发库。用 <code>BiocManager::valid()</code> 检查版本混用，详见 <a href="https://bioconductor.org/install/">Bioconductor 安装说明</a>。</p>
+
+  <footer><a href="#intro"><img class="icon" src="icons/arrow-left.svg" alt="">软件介绍</a>
+  <a class="next" href="#design">iMEF1 实验设计<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="design"><div class="crumb">数据准备<img class="icon" src="icons/chevron-right.svg" alt="">iMEF1 实验设计</div>
+  <h1>iMEF1 实验设计</h1>
+<p>要比较的是同一小鼠细胞系的两个处理条件。先看原始样本标题，再给处理组起便于读图的名字。不要只按文件名里的 KO 或 WT 分类。</p>
+<h2 id="design-1">确认样本身份</h2>
+<p>RNA 来自 <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE165458">GSE165458</a>（<a href="https://www.ebi.ac.uk/ena/browser/view/PRJNA694645">ENA 设计</a>），ChIP 来自 <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE165460">GSE165460</a>（<a href="https://www.ebi.ac.uk/ena/browser/view/PRJNA694649">ENA 设计</a>）。两批数据都只取 iMEF1。HOT 指 4-hydroxytamoxifen 处理。RNA 标题中两组均含 KO；这里的 CTL 是未处理对照，不是另一个 WT 细胞系。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>展示名</th>
+<th>条件与计算角色</th>
+<th>RNA 双端，按重复 1 至 4</th>
+<th>H3K4me3 单端</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CTL</td>
+<td>KO HOT−，ctrl</td>
+<td>SRR13521687 至 SRR13521690</td>
+<td>SRR13521810</td>
+</tr>
+<tr>
+<td>KO</td>
+<td>KO HOT+，case</td>
+<td>SRR13521683 至 SRR13521686</td>
+<td>SRR13521809</td>
+</tr>
+</tbody></table></div>
+<p><code>ΔPSI = HOT+ − HOT−</code>。不能把差异简单归为排除了药物处理影响的纯基因型效应。两个 ChIP 是不同条件，每个条件只有一条所选轨道，并非四个 RNA 重复各配一个 ChIP。WT、Input、H3K4me1 和 iMEF2 均未纳入本例。</p>
+<blockquote>
+<p>历史验证曾按 CTL 配 WT、KO 配 KO，并把 HOT± 用作两个特征。这里改用同细胞系、同处理条件配对。文中历史图只示范读图，不代表本教程从 FASTQ 重跑会得到相同的统计量或 AUC。</p>
+</blockquote>
+<h2 id="design-2">建立项目目录</h2>
+<p>下载<a download href="files/imef1.zip">教程文件包</a>并解压到一个空目录，例如 <code>D:/imef1</code>，让 <code>samples.csv</code>、<code>runs.csv</code>、<code>prepare.sh</code> 和 <code>imef1.R</code> 直接放在这个目录。已有定量和轨道可跳过外部预处理，直接看<a href="#samples">样本表</a>。</p>
+<pre><code class="language-text">imef1/
+  samples.csv     runs.csv     prepare.sh     imef1.R
+  raw/            原始 .fastq.gz
+  reference/      GTF、转录本、基因组与索引
+  qc/             测序质量、比对日志
+  salmon/quant/   每个 RNA 样本一个子目录
+  bam/            排序与索引后的 ChIP 比对
+  bigwig/         两条 H3K4me3 轨道
+  result/         astkR 结果
+</code></pre>
+<h2 id="design-3">安装预处理工具</h2>
+<p>本节到 ChIP 章节的命令在 <strong>Linux 或 WSL2 的 Bash 终端</strong>运行，不要粘贴到 R。Windows 可通过 <a href="https://learn.microsoft.com/windows/wsl/install">WSL</a> 使用 Ubuntu。先按 <a href="https://github.com/conda-forge/miniforge">Miniforge</a> 的系统说明安装并重开终端。这里的 Conda 环境只用于处理原始数据。大数据建议在 Linux 本地文件系统或服务器运行。</p>
+<pre><code class="language-bash">cd /mnt/d/imef1   # WSL 示例；Linux 改成自己的项目路径
+conda create -n imef-pre -c conda-forge -c bioconda --strict-channel-priority \
+  salmon=1.10.3 fastqc bowtie2 samtools deeptools curl -y
+conda activate imef-pre
+conda list --explicit &gt; preprocessing-versions.txt
+df -h .
+</code></pre>
+<h2 id="design-4">下载与核对数据</h2>
+<p><a download href="files/runs.csv">runs.csv</a> 来自 ENA，含标题、双单端、下载地址、字节数和 MD5。共 18 个压缩 FASTQ，约 53.5 GiB，另需为索引、BAM、临时文件和结果留充足空间。全基因组 decoy 索引尤其耗内存。已下载者按 SRR 命名放入 <code>raw/</code>，比如 <code>SRR13521683_1.fastq.gz</code>、<code>SRR13521683_2.fastq.gz</code> 和 <code>SRR13521809.fastq.gz</code>。</p>
+<pre><code class="language-bash">bash prepare.sh reference
+# 尚未下载原始数据才运行下一行，已有文件不会重新下载
+bash prepare.sh download
+bash prepare.sh verify
+bash prepare.sh qc
+</code></pre>
+<p><code>reference</code> 从 <a href="https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M25/">GENCODE 小鼠 M25</a> 取 GRCm38 基因组、转录本和注释。<code>verify</code> 核对 ENA 原文件，18 行均应为 OK；若由 SRA 自行转换或已修剪，压缩字节不同，不能直接套用 ENA MD5，须核对自己的来源记录。查看 <code>qc/*_fastqc.html</code> 的碱基质量、接头、长度和异常样本。严重污染应先排查或清理，双端始终保持同步。脚本不会自动修剪。</p>
+
+  <footer><a href="#install"><img class="icon" src="icons/arrow-left.svg" alt="">安装与自检</a>
+  <a class="next" href="#rna">RNA-seq 定量<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="rna"><div class="crumb">数据准备<img class="icon" src="icons/chevron-right.svg" alt="">RNA-seq 定量</div>
+  <h1>RNA-seq 定量</h1>
+<p>目的：把每对 RNA FASTQ 变成一张按<strong>转录本</strong>列出的丰度表。已有匹配的 Salmon <code>quant.sf</code> 可直接进入<a href="#samples">样本表</a>。</p>
+<h2 id="rna-1">建索引并定量</h2>
+<p>激活 <code>imef-pre</code>，进入放有 <code>prepare.sh</code> 的目录。先完成<a href="#design">参考下载</a>。按可用资源调整线程数。</p>
+<pre><code class="language-bash">THREADS=4 bash prepare.sh rna
+</code></pre>
+<p>脚本先从基因组 FASTA 标题提取 decoy 名称，将转录本放在前、基因组放在后合并建索引。<code>--gencode</code> 保留与 GTF 对应的转录本 ID，<code>-l A</code> 推断文库方向，<code>-1/-2</code> 是同一双端文库的两端。以下是脚本内单样本命令的展开示例，已批量运行就无需重复执行。</p>
+<pre><code class="language-bash">salmon quant -i salmon/index -l A \
+  -1 raw/SRR13521687_1.fastq.gz -2 raw/SRR13521687_2.fastq.gz \
+  --validateMappings --seqBias --gcBias -p 4 \
+  -o salmon/quant/SRR13521687
+</code></pre>
+<h2 id="rna-2">检查 8 张定量表</h2>
+<pre><code class="language-bash">find salmon/quant -name quant.sf
+head -n 3 salmon/quant/SRR13521687/quant.sf
+grep percent_mapped salmon/quant/*/aux_info/meta_info.json
+</code></pre>
+<p>应有 8 份 <code>quant.sf</code>，表头含 <code>Name</code> 和 <code>TPM</code>，前者通常形如带版本号的 <code>ENSMUST…</code>。检查各样本映射比例、推断文库类型和异常离群样本。不要用基因计数矩阵、基因 TPM 或已合并的重复替代。</p>
+<blockquote>
+<p>该项目 RNA 标题注明 spike-in。本例仅对小鼠参考做相对丰度定量，不进行 spike-in 绝对校准。索引、偏差校正和修剪方式会影响结果，版本或参数改变后应另建输出目录。</p>
+</blockquote>
+<h2 id="rna-3">只有其他数据怎么办</h2>
+<p>自己的单端 RNA 需把 <code>-1/-2</code> 改为 <code>-r reads.fastq.gz</code>，重新填写样本表。外部数据应成套更换 GTF、转录本、基因组与后续轨道。不要靠删除版本号来掩盖不匹配。参考 <a href="https://salmon.readthedocs.io/en/latest/salmon.html">Salmon 官方文档</a>。</p>
+
+  <footer><a href="#design"><img class="icon" src="icons/arrow-left.svg" alt="">iMEF1 实验设计</a>
+  <a class="next" href="#chip">ChIP-seq 信号<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="chip"><div class="crumb">数据准备<img class="icon" src="icons/chevron-right.svg" alt="">ChIP-seq 信号</div>
+  <h1>ChIP-seq 信号</h1>
+<p>目的：从两份单端 H3K4me3 FASTQ 取得连续的基因组信号。只做 RNA 剪接分析可跳过。本例不需要先调用峰；peak BED 也不能直接当 BigWig。</p>
+<h2 id="chip-1">比对与生成 BigWig</h2>
+<pre><code class="language-bash">conda activate imef-pre
+THREADS=4 bash prepare.sh chip
+</code></pre>
+<p>脚本解压 GRCm38 基因组，建立 Bowtie 2 索引，用 <code>-U</code> 比对单端 reads。SAMtools 保留 MAPQ ≥ 30 的主比对，过滤未比对、次级及补充比对，按坐标排序并建立索引。最后用 deepTools 的 <code>bamCoverage</code> 生成 5 bp 分箱的 CPM 覆盖度。以下为单条轨道的最后一步，已批量处理时不用再次运行。</p>
+<pre><code class="language-bash">bamCoverage -b bam/SRR13521810.bam -o bigwig/SRR13521810.bw \
+  --binSize 5 --normalizeUsing CPM -p 4
+</code></pre>
+<h2 id="chip-2">输出与质控</h2>
+<pre><code class="language-bash">samtools quickcheck -v bam/*.bam
+samtools idxstats bam/SRR13521810.bam | head
+tail -n 5 qc/SRR13521810.align.log
+ls -lh bigwig/*.bw
+</code></pre>
+<p><code>quickcheck</code> 正常时通常无输出；查看两份 <code>qc/*.align.log</code> 的总体比对率和 <code>qc/*.filtered.txt</code> 的保留量。检查 <code>chr1</code> 等名称能否与 GTF 对上。预期 <code>SRR13521810.bw</code> 对 CTL、<code>SRR13521809.bw</code> 对 KO。建议在基因组浏览器用相同纵轴查看若干基因区域，排查整条轨道近乎空白或异常尖峰。</p>
+<h2 id="chip-3">可以怎样解释</h2>
+<p>这是<strong>按测序深度归一化的读段覆盖度</strong>，没有扣除 Input、去重、黑名单过滤、片段延伸或 spike-in 校正，不等于 IP/Input 富集倍数。CPM 不能证明全局修饰升降。正式研究需评估文库复杂度、重复、背景、片段长度和实验设计，选择可比的归一化方案。每条件一条轨道仅适合探索性描述，不能代替有重复的差异结合检验。</p>
+<p>已有 BigWig 时可直接改 <code>imef1.R</code> 的 <code>tracks</code>。必须确认条件、细胞系、物种、组装版本、染色体命名、单位和生成方法相容。详见 <a href="https://bowtie-bio.sourceforge.net/bowtie2/manual.shtml">Bowtie 2</a>、<a href="https://www.htslib.org/doc/samtools.html">SAMtools</a>、<a href="https://deeptools.readthedocs.io/en/latest/content/tools/bamCoverage.html">bamCoverage</a>。</p>
+
+  <footer><a href="#rna"><img class="icon" src="icons/arrow-left.svg" alt="">RNA-seq 定量</a>
+  <a class="next" href="#samples">样本表与预检<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="samples"><div class="crumb">数据准备<img class="icon" src="icons/chevron-right.svg" alt="">样本表与预检</div>
+  <h1>样本表与预检</h1>
+<p>从这里开始只用 R。如果在 Linux 完成上游、在 Windows 做下游，只需转移定量表、参考 GTF、教程文件和所选模块的 FASTA、BigWig，保留相对目录结构。</p>
+<h2 id="samples-1">样本表怎么填</h2>
+<p>下载 <a download href="files/samples.csv">samples.csv</a> 和 <a download href="files/imef1.R">imef1.R</a>，放到项目根目录。每一行代表一个样本，而不是一个 FASTQ 文件。双端测序的两端只产生一张定量表。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>列名</th>
+<th>本例</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>group</td>
+<td>CTL_KO</td>
+<td>比较名称，两个条件共用一个值</td>
+</tr>
+<tr>
+<td>condition</td>
+<td>ctrl / case</td>
+<td>统计角色，只能用这两个小写值</td>
+</tr>
+<tr>
+<td>cohort</td>
+<td>CTL / KO</td>
+<td>展示名，用于图例和分组文件名</td>
+</tr>
+<tr>
+<td>name</td>
+<td>CTL_iMEF1_rep1</td>
+<td>唯一样本名称</td>
+</tr>
+<tr>
+<td>path</td>
+<td>salmon/quant/SRR13521687/quant.sf</td>
+<td>相对 CSV 的路径，或绝对路径</td>
+</tr>
+<tr>
+<td>replicate</td>
+<td>1 至 4</td>
+<td>组内唯一的正整数，不用于配对检验</td>
+</tr>
+</tbody></table></div>
+<p>自己的实验每组至少需两个独立生物学重复，不可把技术重复当成不同生物学样本。本例脚本专门检查 4+4；其他设计直接调用 <code>run_astk()</code>。不支持直接加入批次、配对或协变量模型。</p>
+<h2 id="samples-2">切换目录并预检</h2>
+<pre><code class="language-r">setwd(&quot;D:/imef1&quot;)  # 换成你的项目根目录
+getwd()
+list.files()
+source(&quot;imef1.R&quot;)
+s &lt;- preflight()
+s[, c(&quot;name&quot;,&quot;condition&quot;,&quot;cohort&quot;,&quot;path&quot;)]
+</code></pre>
+<p><code>source()</code> 只载入配置和函数，不运行分析。完整预检会检查 8 个样本、定量表头、参考路径、两个 BigWig 和所需包。应看到 <code>ctrl</code> 对 CTL 为 4、<code>case</code> 对 KO 为 4，另两格为 0。预检无法证明参考版本、轨道单位或实验设计正确，仍须按元数据核对。</p>
+<p>只做核心分析时，改用以下预检。若文件已解压，可在 <code>source()</code> 后设置 <code>gtf &lt;- &quot;reference/gencode.vM25.annotation.gtf&quot;</code>，FASTA 同理。用正斜线书写 Windows 路径。</p>
+<pre><code class="language-r">preflight(sequence = FALSE, go = FALSE, epi = FALSE, methods = character())
+</code></pre>
+<h2 id="samples-3">选择运行方式</h2>
+<p>第一次建议按下一章逐步运行。熟悉后可以用<a href="#files">整套脚本</a>。两种方式选一种，不要在同一输出目录重复执行。需要重跑时，在 <code>source()</code> <strong>之后</strong>指定新目录，如 <code>out &lt;- &quot;result/imef1_trial2&quot;</code>，不要提前建好这个末级目录。</p>
+
+  <footer><a href="#chip"><img class="icon" src="icons/arrow-left.svg" alt="">ChIP-seq 信号</a>
+  <a class="next" href="#events">事件与差异剪接<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="events"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">事件与差异剪接</div>
+  <h1>事件与差异剪接</h1>
+<p>输入是样本表、8 份 <code>quant.sf</code> 和 GTF。本章只需核心依赖，不需要基因组 FASTA 或 ChIP。沿用上一步 <code>source(&quot;imef1.R&quot;)</code> 的环境。</p>
+<h2 id="events-1">运行核心分析</h2>
+<pre><code class="language-r">r &lt;- core()
+head(r$significant)
+table(r$differential$event_type, r$differential$tested)
+</code></pre>
+<p><code>core()</code> 是示例脚本中的辅助函数，调用的是下面的公开接口。自己写脚本可选下方写法，<strong>不要两段都运行</strong>。</p>
+<pre><code class="language-r">r &lt;- astkR::run_astk(
+  samples = &quot;samples.csv&quot;, gtf = &quot;reference/gencode.vM25.annotation.gtf.gz&quot;,
+  output_dir = &quot;result/imef1&quot;, event_type = &quot;ALL&quot;,
+  psi_policy = &quot;strict&quot;, p_value = 0.05, abs_dpsi = 0.1
+)
+</code></pre>
+<h2 id="events-2">七类剪接事件</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>类型</th>
+<th>含义</th>
+<th>关注的变化</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SE</td>
+<td>外显子跳跃</td>
+<td>中间外显子是否被包含</td>
+</tr>
+<tr>
+<td>A5 / A3</td>
+<td>可变 5′ / 3′ 剪接位点</td>
+<td>供体或受体位点选择</td>
+</tr>
+<tr>
+<td>MX</td>
+<td>互斥外显子</td>
+<td>两个可选外显子的使用</td>
+</tr>
+<tr>
+<td>RI</td>
+<td>内含子保留</td>
+<td>内含子是否被保留</td>
+</tr>
+<tr>
+<td>AF / AL</td>
+<td>可变首 / 末外显子</td>
+<td>转录本起始或末端外显子选择</td>
+</tr>
+</tbody></table></div>
+<p><code>events/</code> 记录事件和相关转录本；<code>tpm/</code> 是丰度，<code>psi/</code> 是分样本的 PSI。对于每个事件，分子是 <code>alternative_transcripts</code> 的 TPM 和，分母是 <code>total_transcripts</code> 的 TPM 和。非 SE 事件的正方向由事件定义决定，不能一概解释为更多外显子包含。</p>
+<pre><code class="language-r">head(r$events$SE, 2)
+head(r$psi$CTL_KO$SE, 3)
+head(r$psi_qc)
+</code></pre>
+<h2 id="events-3">统计口径与阈值</h2>
+<p>本例显式使用 <code>strict</code>：总丰度为零或转录本覆盖不全时 PSI 为 NA。默认 <code>astk</code> 用于历史兼容，会将极小的包含丰度按零处理。不要混合两套名单。<code>psi_qc.csv</code> 的 <code>incomplete</code>、<code>zero_total</code>、<code>missing_psi</code> 可帮助定位缺失原因。</p>
+<p>同一比较、同一事件类型内，以两组各自重复之间的 PSI 差建立背景，在表达量相近的窗口中估计经验 P 值。默认窗口最多 1001 条差值。0.6.1 沿用历史算法，<code>p_raw</code> 为背景绝对差严格大于观测绝对差的比例乘 0.5。它不是常规双侧检验。零值表示有限窗口内没有更大的差异，不是零错误概率。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>怎么读</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>tested</td>
+<td>重复 PSI 完整且事件丰度满足要求才检验；未检验不等于不显著</td>
+</tr>
+<tr>
+<td>mean_ctrl、mean_case</td>
+<td>CTL 和 KO 的平均 PSI</td>
+</tr>
+<tr>
+<td>dpsi</td>
+<td>mean_case 减 mean_ctrl；0.10 是 10 个百分点</td>
+</tr>
+<tr>
+<td>p_raw、p_value</td>
+<td>原始经验值和同一比较、类型内按基因做 BH 校正后的值</td>
+</tr>
+<tr>
+<td>significant.csv</td>
+<td>满足 tested、p_value &lt; 0.05 且绝对 ΔPSI &gt; 0.1 的事件</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><code>p_value</code> 不是全实验 FDR。<code>min_tpm</code> 默认 0，提高它会影响样本 PSI 和检验资格。<code>abs_dpsi = 0</code> 关闭效应量筛选。先确定阈值再分析，避免按出图结果反复选择。</p>
+</blockquote>
+<h2 id="events-4">读取已有结果</h2>
+<pre><code class="language-r">source(&quot;imef1.R&quot;)
+# 如果不是默认目录，在这里重新指定 out
+r &lt;- readRDS(dest(&quot;result.rds&quot;))
+r$parameters
+subset(r$significant, event_type == &quot;SE&quot; &amp; dpsi &gt; 0)
+</code></pre>
+<p><code>result.rds</code> 保存核心对象，不包含之后所有模块。检查点：历史 iMEF1 严格口径有 78,450 个注释事件、51,846 个可检验、173 个显著；兼容口径分别为 78,450、52,024、172。源自已有定量的分阶段验证，非本教程重跑基准。不同输入、索引或参数不应强求计数一致。</p>
+
+  <footer><a href="#samples"><img class="icon" src="icons/arrow-left.svg" alt="">样本表与预检</a>
+  <a class="next" href="#plots">图表解读<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="plots"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">图表解读</div>
+  <h1>图表解读</h1>
+<p>核心图自动保存在 <code>result/imef1/img/</code>。下图来自 iMEF1 历史严格 PSI 结果。先看样本是否异常，再看显著事件的方向与规模。</p>
+<h2 id="plots-1">PCA 与热图</h2>
+<figure><a href="img/pca.png" title="放大图片"><img loading="lazy" src="img/pca.png" alt="SE 的 PCA：每个点是一个 RNA 样本。"></a><figcaption>SE 的 PCA：每个点是一个 RNA 样本。</figcaption></figure>
+<p><code>PCA/</code> 使用 PSI 完整且有变化的事件，不限显著。先看同组重复是否聚在一起，有无明显离群。轴整体翻转不改变相对距离；不能单凭分群判断处理导致了差异。</p>
+<figure><a href="img/heatmap.png" title="放大图片"><img loading="lazy" src="img/heatmap.png" alt="SE 热图：历史严格口径中共有 53 行事件、8 列样本。"></a><figcaption>SE 热图：历史严格口径中共有 53 行事件、8 列样本。</figcaption></figure>
+<p><code>heatmap/</code> 仅画显著且 PSI 完整的事件。多比较取各比较显著事件的交集。查看 <code>counts.csv</code> 与 <code>SE_hm.csv</code> 核实计数与原值。按差异筛选后再画出的分离不能当作独立验证。</p>
+<h2 id="plots-2">柱状图与火山图</h2>
+<figure><a href="img/bar.png" title="放大图片"><img loading="lazy" src="img/bar.png" alt="sig01 柱状图：历史 SE 正向 23 个，负向 30 个。"></a><figcaption>sig01 柱状图：历史 SE 正向 23 个，负向 30 个。</figcaption></figure>
+<p><code>bar/</code> 统计的是显著事件数，不是不同基因数。负向表示 KO 中该事件定义的包含比例更低。<code>sig01/</code> 提供对应名单及 PSI。比如历史一条 SE 的 CTL 为 0.583，KO 为 0.757，差值约 +0.174，校正 P 约 0.034，两个条件都通过。</p>
+<figure><a href="img/volcano.png" title="放大图片"><img loading="lazy" src="img/volcano.png" alt="SE 火山图：同时查看变化幅度和统计证据。"></a><figcaption>SE 火山图：同时查看变化幅度和统计证据。</figcaption></figure>
+<p>横向看 ΔPSI 方向，纵向越高代表 P 越小。经验 P 为 0 时图中采用有限高度展示，原始表不变。可在 <code>differential.csv</code> 追查事件，不要从图上倒推精确 P 值。</p>
+<h2 id="plots-3">UpSet 的交集是什么</h2>
+<p>单比较且有显著结果时，<code>upset/</code> 汇总各类型显著<strong>基因</strong>的交集；多比较则按事件类型展示带方向的显著事件交集。两者计数对象不同。同一基因可以贡献多个事件。</p>
+
+  <footer><a href="#events"><img class="icon" src="icons/arrow-left.svg" alt="">事件与差异剪接</a>
+  <a class="next" href="#sequence">序列特征<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="sequence"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">序列特征</div>
+  <h1>序列特征</h1>
+<p>问题从“哪些事件改变了”转为“同一条件中，高、低 PSI 事件的序列有什么差别”。需有核心对象 <code>r</code> 与匹配的<strong>基因组</strong> FASTA，不能用转录本 FASTA 代替。</p>
+<h2 id="sequence-1">分组并提取</h2>
+<pre><code class="language-r">panels &lt;- sequences(r)
+subset(panels, panel == &quot;CTL_SE&quot;)
+</code></pre>
+<p>对应 <code>astkR::analyse_sequences(r, fasta, dest(&quot;Sequence_feature&quot;), low_psi=.25, high_psi=.75)</code>。每个条件、每类事件分别取四个重复均有值的平均 PSI，≥ 0.75 为 high，≤ 0.25 为 low，中间值不参与。这不是显著事件子集。<code>sequence_summary.csv</code> 记录阈值、缺失和可评分窗口数。</p>
+<p>若关注显著上升与下降，可另设输出路径并用 <code>mode=&quot;significant&quot;</code>。若使用 <code>psi_grouping=&quot;quantile&quot;</code>，阈值表示分位数而非固定 PSI；下游表观分析也要同步改。以下序列图来自历史兼容口径。</p>
+<h2 id="sequence-2">位点强度与长度</h2>
+<p><code>sss/</code> 中 <code>splice_scores.csv</code> 是 MaxEntScan 位点评分。5′ 位点用外显子 3 nt 与内含子 6 nt，3′ 位点用内含子 20 nt 与外显子 3 nt，负链按转录方向处理。分数不是概率，缺失不等于低分。首末端伪位点不宜解释成真实剪接位点。</p>
+<figure><a href="img/sss.png" title="放大图片"><img loading="lazy" src="img/sss.png" alt="CTL 的 SE 事件：比较 high 与 low 的位点评分。"></a><figcaption>CTL 的 SE 事件：比较 high 与 low 的位点评分。</figcaption></figure>
+<p><code>len/</code> 下 <code>element_len.csv</code> 为相邻坐标绝对差加 1 后取 log2 的长度。<code>vcmp/</code> 比较两组分布，使用秩和检验并在面板和特征类别内做 BH 校正。事件之间可能共享基因，星号不代表因果关系。</p>
+<h2 id="sequence-3">三种 GC 输出</h2>
+<figure><a href="img/gcc.png" title="放大图片"><img loading="lazy" src="img/gcc.png" alt="CTL 的高 PSI SE 事件：各位置 75 bp 滑窗的平均 GC。"></a><figcaption>CTL 的高 PSI SE 事件：各位置 75 bp 滑窗的平均 GC。</figcaption></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>目录</th>
+<th>默认参数与用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>gcc</td>
+<td>75 bp 滑窗，步长 1 bp，观察局部变化</td>
+</tr>
+<tr>
+<td>gcc_b150</td>
+<td>150 bp 窗口，给分类器使用</td>
+</tr>
+<tr>
+<td>gcc_whole</td>
+<td>整段保留侧翼，用于 high / low 比较</td>
+</tr>
+</tbody></table></div>
+<p>默认两侧各取 150 bp，再排除评分窗口，实际可能仅剩 130、144 或 147 bp。短于窗口时取实际长度，所以后两者可能完全相同。定位到 <code>gcc/CTL_SE_high_gcc/</code>，<code>gcc.csv</code> 是逐事件数值，<code>gcc.png</code> 才是平均曲线。</p>
+
+  <footer><a href="#plots"><img class="icon" src="icons/arrow-left.svg" alt="">图表解读</a>
+  <a class="next" href="#go">功能富集与比较<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="go"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">功能富集与比较</div>
+  <h1>功能富集与比较</h1>
+<p>输入是显著事件关联的<strong>基因</strong>。每个比较和事件类型单独去重，问某个功能条目在这些基因中是否比背景更常见。这不是基因表达上调分析，也不是外显子结构域受损预测。</p>
+<h2 id="go-1">运行小鼠 GO BP</h2>
+<pre><code class="language-r">status &lt;- go_bp(r)
+read.csv(dest(&quot;enrich&quot;,&quot;ecmp&quot;,&quot;comparison_summary.csv&quot;))
+</code></pre>
+<p>示例调用 <code>functional_enrichment()</code>，物种 <code>mm</code>，数据库 <code>GO</code>，本体 <code>BP</code>（生物过程），默认传入富集后端的 P 和 q 阈值均为 0.1。<code>CC</code> 是细胞组分，<code>MF</code> 是分子功能。此处不是前面差异检验的阈值。</p>
+<p><code>enrich/Over_representation/</code> 保存总体富集、<code>input_genes.csv</code>、<code>gene_mapping.csv</code> 和 <code>enrichment_summary.csv</code>。先看输入基因数、映射数和 <code>status</code>。<code>no_enriched_terms</code> 表示没有通过筛选的条目，<code>no_test_result</code> 需核查注释或基因集大小；报错查看 <code>detail</code>，不要把失败当成阴性结果。</p>
+<figure><a href="img/go.png" title="放大图片"><img loading="lazy" src="img/go.png" alt="历史兼容口径 A5 的 GO BP 示例。读图时结合 CSV 的基因数、比例和校正值。"></a><figcaption>历史兼容口径 A5 的 GO BP 示例。读图时结合 CSV 的基因数、比例和校正值。</figcaption></figure>
+<h2 id="go-2">长度分组比较</h2>
+<p><code>enrich/ecmp/</code> 按前两个可变位点的坐标差绝对值加 1 划分事件，再按组去重基因、分别富集。默认 1–51、51–251、251–1001 bp 两端都包含，边界重叠，超过 1001 bp 仍参与总体分析。<code>length_scheme=&quot;disjoint&quot;</code> 可改为互斥的 1–51、52–250、≥251 bp，基因仍可能跨组。</p>
+<figure><a href="img/length.png" title="放大图片"><img loading="lazy" src="img/length.png" alt="历史 SE 长度比较。某一组有条目并不证明它与另一组有显著差异。"></a><figcaption>历史 SE 长度比较。某一组有条目并不证明它与另一组有显著差异。</figcaption></figure>
+<h2 id="go-3">选择背景与数据库</h2>
+<p>默认 <code>background=&quot;annotation&quot;</code> 使用注释背景。若研究问题限定在可检验事件的基因中，可用下面的独立目录做敏感性分析。不同背景得到不同条目并不意外。</p>
+<pre><code class="language-r">astkR::functional_enrichment(r, dest(&quot;go_tested&quot;),
+  organism = &quot;mm&quot;, databases = &quot;GO&quot;, ontology = &quot;BP&quot;,
+  background = &quot;tested&quot;, length_scheme = &quot;disjoint&quot;)
+</code></pre>
+<p><code>databases</code> 也可选 <code>c(&quot;GO&quot;,&quot;KEGG&quot;,&quot;Reactome&quot;)</code>，后两者不是本例已验证的结果。用 <code>compare_dir=NULL</code> 只做总体富集。自定义 GMT 可用 <code>astkR::enrich_results(r$significant, &quot;sets.gmt&quot;, dest(&quot;gmt&quot;), universe=unique(r$differential$gene_id[r$differential$tested]))</code>，此例合并各类型，须保证 ID 和版本一致。</p>
+
+  <footer><a href="#sequence"><img class="icon" src="icons/arrow-left.svg" alt="">序列特征</a>
+  <a class="next" href="#epi">表观特征<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="epi"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">表观特征</div>
+  <h1>表观特征分析</h1>
+<p>把每个剪接位点作为中心，观察附近的 H3K4me3 信号在高低 PSI 事件中如何分布。对应原 ASTK 的信号矩阵、平均曲线与热图工作流。</p>
+<h2 id="epi-1">核对轨道并运行</h2>
+<pre><code class="language-r">print(tracks)
+table(r$samples$cohort)
+profile_tracks(r)
+</code></pre>
+<p><code>tracks</code> 必须是 CTL 对 SRR13521810、KO 对 SRR13521809。示例循环处理两条轨道和两种分箱。若要了解单次调用，可在新目录中单独执行下例，结果无需重复加入模型。</p>
+<pre><code class="language-r">ctl &lt;- r$samples$name[r$samples$cohort == &quot;CTL&quot;]
+signal &lt;- astkR::analyse_epigenetics(
+  r, ctl, tracks[[&quot;CTL&quot;]], dest(&quot;example_ctl&quot;),
+  mark = &quot;H3K4me3&quot;, prefix = &quot;CTL&quot;, low_psi = .25, high_psi = .75,
+  exon_flank = 150L, intron_flank = 150L, bin_size = 5L,
+  alt_only = TRUE, plots = TRUE
+)
+head(signal)
+</code></pre>
+<h2 id="epi-2">矩阵与曲线</h2>
+<p>在 <code>Epigenetic/CTL/</code> 和 <code>Epigenetic/KO/</code> 下分别查看：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>路径</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>b5/H3K4me3</td>
+<td>可变位点两侧各 150 bp，共 60 个 5 bp 箱 / 位点，逐事件 CSV</td>
+</tr>
+<tr>
+<td>b5/H3K4me3_heatmap</td>
+<td>独立及组合热图、平均曲线、profile.csv</td>
+</tr>
+<tr>
+<td>b150/H3K4me3</td>
+<td>所有位点各侧一个 150 bp 箱，用作模型输入</td>
+</tr>
+<tr>
+<td>各分箱下的 signal_summary.csv、METHODS.txt</td>
+<td>事件数、缺失箱数、样本、阈值和路径</td>
+</tr>
+</tbody></table></div>
+<p>每个箱取有覆盖碱基的<strong>最大信号</strong>，无覆盖记 NA，负链按转录方向翻转。包不会再做归一化。<code>b150</code> 不是把 <code>b5</code> 的均值曲线取平均。箱宽必须整除两侧总宽度。</p>
+<figure><a href="img/epi.png" title="放大图片"><img loading="lazy" src="img/epi.png" alt="历史 KO HOT+ 轨道的 SE 示例。上方看平均趋势，下方看事件间差异。"></a><figcaption>历史 KO HOT+ 轨道的 SE 示例。上方看平均趋势，下方看事件间差异。</figcaption></figure>
+<p>热图各组、各位点独立按行均值排序，相邻面板同一行不保证是同一事件。色阶截断只影响显示。核查 <code>missing_signal</code> 和原始矩阵，信号缺失不可随意填 0。组间差异仅提示关联，不证明 H3K4me3 导致剪接改变。</p>
+
+  <footer><a href="#go"><img class="icon" src="icons/arrow-left.svg" alt="">功能富集与比较</a>
+  <a class="next" href="#ml">机器学习<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="ml"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">机器学习</div>
+  <h1>机器学习</h1>
+<p>分类器回答的是：在同一条件、同一种事件类型内，能否用序列和表观特征区分 <strong>high PSI 与 low PSI</strong>？它不预测 CTL 或 KO，也不训练可直接部署的最终模型。</p>
+<h2 id="ml-1">检查特征表</h2>
+<p>先完成序列和表观章节。按 <code>event_id</code> 合并可变位点评分、两侧 GC150、相邻元件长度及本条件全位点 H3K4me3。只用序列时，把 <code>features()</code> 和 <code>models()</code> 中的 <code>epi</code> 都改为 <code>FALSE</code>。</p>
+<pre><code class="language-r">hi &lt;- features(&quot;CTL&quot;, &quot;SE&quot;, &quot;high&quot;, epi = TRUE)
+lo &lt;- features(&quot;CTL&quot;, &quot;SE&quot;, &quot;low&quot;, epi = TRUE)
+dim(hi)
+names(hi)
+stopifnot(identical(names(hi), names(lo)),
+          !length(intersect(hi$event_id, lo$event_id)))
+</code></pre>
+<p><code>merge_splice_features()</code> 要求各输入块首列是唯一的 <code>event_id</code>，同一标签内的 ID 集合完全一致。不能把 PSI、显著性、标签或样本编号当特征。缺失、常量列和标准化在训练折内处理。</p>
+<h2 id="ml-2">训练与评估</h2>
+<pre><code class="language-r">scores &lt;- models(r, methods = c(&quot;RF&quot;,&quot;SVM&quot;,&quot;KNN&quot;), epi = TRUE)
+scores[, c(&quot;group&quot;,&quot;type&quot;,&quot;algorithm&quot;,&quot;mean_auc&quot;,&quot;mean_balanced_accuracy&quot;)]
+</code></pre>
+<p>示例按基因分组做 5 折交叉验证，种子 42，同一基因的事件不跨训练和测试折。仅在训练集下采样平衡类别。默认每种算法用单个参数配置，RF 同时做一次置换。想先试一个模型，可用下例独立输出；多个候选参数会启用内层调参。</p>
+<pre><code class="language-r">fit &lt;- astkR::splice_classifier(hi, lo, dest(&quot;rf_tuning&quot;),
+  algorithm = &quot;RF&quot;, folds = 5L, inner_folds = 3L, seed = 42L,
+  grid = expand.grid(ntree = c(65L, 120L), nodesize = 5L, mtry = 3L))
+fit$summary
+</code></pre>
+<h2 id="ml-3">看懂评估结果</h2>
+<p><code>ML/model_summary.csv</code> 汇总各条件、类型和算法。每个模型目录有 <code>summary.csv</code>、<code>metrics.csv</code>、<code>predictions.csv</code>、<code>tuning.csv</code>、<code>importance.csv</code>。先看每类基因数与折间波动，再看分数。每类需有足够多的不同基因覆盖外层和内层各折，数量过少应减少折数或停止建模。</p>
+<figure><a href="img/roc.png" title="放大图片"><img loading="lazy" src="img/roc.png" alt="历史严格口径 CTL SE 随机森林 ROC，使用旧轨道配对，仅示范读图。"></a><figcaption>历史严格口径 CTL SE 随机森林 ROC，使用旧轨道配对，仅示范读图。</figcaption></figure>
+<p>正类为 high。<code>mean_auc</code> 是各折 AUC 等权平均，<code>pooled_auc</code> 是拼接折外预测后计算的 AUC。0.5 附近表示排序接近随机。类别不平衡时结合平衡准确率；模型分数不是校准概率。</p>
+<figure><a href="img/importance.png" title="放大图片"><img loading="lazy" src="img/importance.png" alt="旧版配对下的置换重要性：打乱某列后折外 AUC 平均下降多少。"></a><figcaption>旧版配对下的置换重要性：打乱某列后折外 AUC 平均下降多少。</figcaption></figure>
+<p><code>auc_drop</code> 较大说明模型更依赖该列，不代表有因果作用。相关特征可相互替代。要评估表观信息的增益，应对同一批事件使用相同折分比较仅序列与联合特征，不能直接拿历史模型作对照。</p>
+
+  <footer><a href="#epi"><img class="icon" src="icons/arrow-left.svg" alt="">表观特征</a>
+  <a class="next" href="#files">示例下载与结果索引<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="files"><div class="crumb">查阅与下载<img class="icon" src="icons/chevron-right.svg" alt="">示例下载与结果索引</div>
+  <h1>示例下载与结果索引</h1>
+<div class="actions"><a download href="files/imef1.zip" download>下载 iMEF1 教程文件</a><a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz">下载 R 包</a></div>
+
+<h2 id="files-1">文件清单</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>文件</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a download href="files/runs.csv">runs.csv</a></td>
+<td>10 条 ENA 记录，含 FASTQ 链接、大小与 MD5</td>
+</tr>
+<tr>
+<td><a download href="files/prepare.sh">prepare.sh</a></td>
+<td>Linux / WSL 上游，分步准备参考、质控、定量和轨道</td>
+</tr>
+<tr>
+<td><a download href="files/samples.csv">samples.csv</a></td>
+<td>R 读取的 8 个 RNA 样本，含相对路径</td>
+</tr>
+<tr>
+<td><a download href="files/imef1.R">imef1.R</a></td>
+<td>预检、核心、序列、GO、表观和建模函数</td>
+</tr>
+</tbody></table></div>
+<p>压缩包只含这四个文件，不含测序数据、参考基因组或 R 依赖。R 包发布资产的 SHA-256 为 <code>56684e22d908010e5bcb0522560b54001046dba8cb302757b301b881563120bd</code>。</p>
+<h2 id="files-2">一次运行</h2>
+<p>先完成<a href="#install">安装</a>与<a href="#design">数据准备</a>，再在 R 中选择以下一种流程。只有 <code>run_imef1()</code> 会串起多个模块。不要在已经逐步跑完的目录中再次运行。</p>
+<pre><code class="language-r">setwd(&quot;D:/imef1&quot;)
+source(&quot;imef1.R&quot;)
+out &lt;- &quot;result/imef1&quot;
+r &lt;- run_imef1(types = &quot;ALL&quot;, go = TRUE, epi = TRUE,
+               methods = c(&quot;RF&quot;,&quot;SVM&quot;,&quot;KNN&quot;))
+</code></pre>
+<p>只有定量表和注释时，先单独试跑 SE：</p>
+<pre><code class="language-r">source(&quot;imef1.R&quot;)
+out &lt;- &quot;result/core_SE&quot;
+r &lt;- run_imef1(types = &quot;SE&quot;, sequence = FALSE, go = FALSE,
+               epi = FALSE, methods = character())
+</code></pre>
+<p>有基因组但没有 ChIP 时，保留序列和随机森林：<code>run_imef1(epi=FALSE, go=FALSE, methods=&quot;RF&quot;)</code>。默认运行所有类型，机器学习默认只跑 RF。完整流程需要较多内存和磁盘；建议先以单个类型试运行。</p>
+<h2 id="files-3">在哪里找结果</h2>
+<p>以下路径相对于 <code>out</code>。图、表及结果对象都在这里，上游大文件仍在各自输入目录。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>路径</th>
+<th>首先查看</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RESULTS.txt、samples.csv、sessionInfo.txt</td>
+<td>差值方向、分组、运行环境</td>
+</tr>
+<tr>
+<td>events/、tpm/、psi/、psi_qc.csv</td>
+<td>事件构成、表达量、包含率与缺失</td>
+</tr>
+<tr>
+<td>dpsi/、sig01/</td>
+<td>分类型全量检验及显著名单；合并表在根目录</td>
+</tr>
+<tr>
+<td>img/</td>
+<td>五类核心图及支持表</td>
+</tr>
+<tr>
+<td>Sequence_feature/</td>
+<td>sequence_summary.csv 和各类序列特征图表</td>
+</tr>
+<tr>
+<td>enrich/</td>
+<td>Over_representation 与 ecmp 各自的状态表</td>
+</tr>
+<tr>
+<td>Epigenetic/</td>
+<td>按条件、分箱区分的信号和图</td>
+</tr>
+<tr>
+<td>ML/</td>
+<td>model_summary.csv、各模型评估和特征表</td>
+</tr>
+<tr>
+<td>result.rds、file_index.txt</td>
+<td>核心对象；一键流程完成时生成文件清单</td>
+</tr>
+</tbody></table></div>
+<h2 id="files-4">中断后继续</h2>
+<p>确认失败原因并保留原目录。核心完成后可用 <code>source(&quot;imef1.R&quot;)</code>，重新设置原 <code>out</code>，运行 <code>r &lt;- readRDS(dest(&quot;result.rds&quot;))</code>，只调用还没开始的模块。若某模块已经留下部分文件，改用新的输出目录单独运行相应公开函数，不把新旧文件混合。切换阈值或样本必须重建依赖这些参数的结果。</p>
+
+  <footer><a href="#ml"><img class="icon" src="icons/arrow-left.svg" alt="">机器学习</a>
+  <a class="next" href="#help">常见问题与引用<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="help"><div class="crumb">查阅与下载<img class="icon" src="icons/chevron-right.svg" alt="">常见问题与引用</div>
+  <h1>常见问题与引用</h1>
+<h2 id="help-1">安装或路径报错</h2>
+<p><strong>找不到包或版本不对。</strong> 比较 <code>.libPaths()</code>、<code>find.package(&quot;astkR&quot;)</code> 和 <code>packageVersion(&quot;astkR&quot;)</code>，核对终端与 RStudio 是否用同一个 R。手动下载时请认准 Release 资产名。网络受限可先在联网环境下载，再转移安装包。</p>
+<p><strong>找不到文件。</strong> 用 <code>getwd()</code>、<code>file.exists(&quot;samples.csv&quot;)</code>、<code>file.exists(read.csv(&quot;samples.csv&quot;)$path)</code> 逐个检查。WSL 的 <code>/mnt/d/</code> 对应 Windows 的 <code>D:/</code>。Bash 报 <code>$&#39;\r&#39;</code> 时把脚本行尾转为 LF。</p>
+<p><strong>已有输出目录。</strong> 核心分析要求新的末级目录。重新 <code>source()</code> 会恢复示例的默认 <code>out</code>，重跑前重新指定。不要覆盖先前结果。</p>
+<h2 id="help-2">数据几乎全是 NA</h2>
+<p><strong>转录本 ID 不匹配。</strong> 对照 <code>quant.sf</code> 的 <code>Name</code> 和 GTF 的 <code>transcript_id</code>，核查版本后缀与 Salmon 索引。只有基因 ID、混用物种或错用注释版本时，应修正输入而非强行替换字符串。</p>
+<p><strong>没有显著事件或热图为空。</strong> 检查 <code>tested</code>、缺失 PSI、重复数、效应阈值与 <code>img/heatmap/counts.csv</code>。多比较交集可能为空。没有显著结果不是软件必然出错。</p>
+<p><strong>序列无法评分或 BigWig 无覆盖。</strong> 先确认 GRCm38 与 GRCm39 没有混用，再看 <code>chr1</code> 与 <code>1</code> 等命名，以及具体区域有无覆盖。留意 FASTA 是否误用转录本序列。</p>
+<p><strong>模型合并失败。</strong> 核查序列与轨道是否来自相同 <code>r</code>、条件、类型、高低阈值以及 <code>b150</code> 全位点矩阵。不要靠打乱行、取交集或补虚假样本让模型运行。</p>
+<h2 id="help-3">记录与反馈</h2>
+<p>报告中注明 astkR 版本、GEO/SRR、实验对照、参考版本、软件与参数、PSI 口径、校正范围、轨道单位、基因折分和随机种子。流程图来自分阶段 iMEF1 验证；新教程的原始 FASTQ 到最终模型未做全量复跑。请勿将示例数字当作自己的实验结果。</p>
+<pre><code class="language-r">help(package = &quot;astkR&quot;)
+help(&quot;run_astk&quot;, package = &quot;astkR&quot;)
+sessionInfo()
+</code></pre>
+<p>请在 <a href="https://github.com/ziaiblfd-droid/astkR/issues">GitHub Issues</a> 附最小可复现代码、脱敏表头、版本和完整报错。<code>samples.csv</code>、<code>METHODS.txt</code>、<code>psi_qc.csv</code>、RDS 可能包含绝对路径，公开前先检查。</p>
+<h2 id="help-4">方法与数据来源</h2>
+<ul>
+<li><a href="https://github.com/huang-sh/astk">ASTK 原项目</a> 与<a href="https://huang-sh.github.io/astk-doc/#/zh-cn/content/epi_analysis">中文手册</a>：分析框架和功能设计参考。</li>
+<li><a href="https://doi.org/10.1186/s13059-018-1417-1">SUPPA2</a>：事件定义和基于表达量的差异剪接方法。</li>
+<li><a href="https://doi.org/10.1089/1066527041410418">MaxEntScan</a>：位点模型，查找表来源见 <a href="https://github.com/ziaiblfd-droid/astkR/blob/main/inst/maxent/NOTICE">NOTICE</a>。</li>
+<li><a href="https://www.ebi.ac.uk/ena/browser/view/PRJNA694645">RNA-seq 原始记录</a> 与 <a href="https://www.ebi.ac.uk/ena/browser/view/PRJNA694649">ChIP-seq 原始记录</a>：数据设计及下载来源。</li>
+<li><a href="https://www.gencodegenes.org/mouse/release_M25.html">GENCODE vM25</a>、<a href="https://salmon.readthedocs.io/">Salmon</a>、<a href="https://deeptools.readthedocs.io/">deepTools</a>、<a href="https://bioconductor.org/packages/clusterProfiler/">clusterProfiler</a>：参考注释和分析工具。按实际使用模块运行 <code>citation(&quot;clusterProfiler&quot;)</code> 等获取引用。</li>
+</ul>
+
+  <footer><a href="#files"><img class="icon" src="icons/arrow-left.svg" alt="">示例下载与结果索引</a>
+  </footer>
+  </section></main>
+<aside><h3>本页目录</h3><div id="toc"></div>
+<a href="files/imef1.zip" download><img class="icon" src="icons/download.svg" alt="">示例文件</a></aside></div>
+<dialog id="finder" aria-label="搜索文档"><form method="dialog"><img class="icon" src="icons/search.svg" alt=""><input type="search" placeholder="搜索章节、函数或文件名" aria-label="关键词" autofocus><button title="关闭"><img class="icon" src="icons/x.svg" alt=""></button></form><div id="hits"></div></dialog>
+<dialog id="zoom" aria-label="放大图片"><button title="关闭"><img class="icon" src="icons/x.svg" alt=""></button><img alt=""></dialog>
+</body></html>

@@ -14,3 +14,4 @@ validation/
 *.gtf*
 *.fa*
 quant.sf
+node_modules/

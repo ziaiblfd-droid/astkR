@@ -1,0 +1,9 @@
+group,condition,cohort,name,path,replicate
+CTL_KO,ctrl,CTL,CTL_iMEF1_rep1,salmon/quant/SRR13521687/quant.sf,1
+CTL_KO,ctrl,CTL,CTL_iMEF1_rep2,salmon/quant/SRR13521688/quant.sf,2
+CTL_KO,ctrl,CTL,CTL_iMEF1_rep3,salmon/quant/SRR13521689/quant.sf,3
+CTL_KO,ctrl,CTL,CTL_iMEF1_rep4,salmon/quant/SRR13521690/quant.sf,4
+CTL_KO,case,KO,KO_iMEF1_rep1,salmon/quant/SRR13521683/quant.sf,1
+CTL_KO,case,KO,KO_iMEF1_rep2,salmon/quant/SRR13521684/quant.sf,2
+CTL_KO,case,KO,KO_iMEF1_rep3,salmon/quant/SRR13521685/quant.sf,3
+CTL_KO,case,KO,KO_iMEF1_rep4,salmon/quant/SRR13521686/quant.sf,4
