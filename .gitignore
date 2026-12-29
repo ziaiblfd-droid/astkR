@@ -1,0 +1,16 @@
+.Rhistory
+.RData
+.Rproj.user/
+.Renviron
+*.tar.gz
+*.Rcheck/
+*.rds
+result/
+R_library/
+validation/
+*.bw
+*.bam
+*.fastq*
+*.gtf*
+*.fa*
+quant.sf

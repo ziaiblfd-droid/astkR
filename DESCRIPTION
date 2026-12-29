@@ -1,0 +1,30 @@
+Package: astkR
+Type: Package
+Title: Alternative Splicing Analysis in R
+Version: 0.6.1
+Authors@R: c(person("ASTK R", "Development Team", role = "aut"),
+             person("ziaiblfd-droid", role = "cre",
+                    email = "255518848+ziaiblfd-droid@users.noreply.github.com"),
+             person("Shenghui", "Huang", role = "cph", comment = "Upstream ASTK"),
+             person("Gael P.", "Alamancos", role = "cph", comment = "Upstream SUPPA"))
+Author: ASTK R Development Team [aut],
+  ziaiblfd-droid [cre],
+  Shenghui Huang [cph],
+  Gael P. Alamancos [cph]
+Maintainer: ziaiblfd-droid <255518848+ziaiblfd-droid@users.noreply.github.com>
+URL: https://github.com/ziaiblfd-droid/astkR, https://ziaiblfd-droid.github.io/astkR/
+BugReports: https://github.com/ziaiblfd-droid/astkR/issues
+Description: Generates annotation-based alternative splicing events, computes
+    transcript abundance-based inclusion levels and differential splicing,
+    creates diagnostic plots, extracts MaxEntScan scores, splice-flank GC
+    content and event lengths, profiles BigWig signals around splice sites,
+    evaluates classifiers of high and low inclusion, and performs database or custom gene-set
+    over-representation analysis. Accepts Salmon
+    quantifications and gene annotation files without external executables.
+License: GPL (>= 3) + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports: stats, utils, jsonlite
+Suggests: AnnotationDbi, clusterProfiler, org.Hs.eg.db, org.Mm.eg.db, ReactomePA,
+    cpp11bigwig (>= 0.3.1), data.table, randomForest, e1071, FNN
+NeedsCompilation: no

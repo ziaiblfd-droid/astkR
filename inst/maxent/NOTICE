@@ -1,0 +1,7 @@
+These MaxEntScan lookup tables are unchanged from:
+https://github.com/huang-sh/astk/tree/db165a2e5e6c5cc63305247e87409b1e1362fd90/astk/data/maxent
+
+The ASTK BSD 3-Clause notice is retained in the package LICENSE.
+ASTK credits the MaxEntScan model and Perl implementation to Gene Yeo and
+Christopher B. Burge, Maximum Entropy Modeling of Short Sequence Motifs
+with Applications to RNA Splicing Signals, J Comput Biol. 2004;11:377-394.
