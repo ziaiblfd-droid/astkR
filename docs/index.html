@@ -20,12 +20,12 @@
   <a href="#chip"><span>05</span>ChIP-seq 信号</a>
   <a href="#samples"><span>06</span>样本表与预检</a><h3>分析流程</h3>
   <a href="#events"><span>07</span>事件与差异剪接</a>
-  <a href="#review"><span>08</span>质控与结果复用</a>
-  <a href="#plots"><span>09</span>图表解读</a>
-  <a href="#sequence"><span>10</span>序列特征</a>
-  <a href="#go"><span>11</span>功能富集与比较</a>
-  <a href="#epi"><span>12</span>表观特征</a>
-  <a href="#ml"><span>13</span>机器学习</a><h3>查阅与下载</h3>
+  <a href="#plots"><span>08</span>图表解读</a>
+  <a href="#sequence"><span>09</span>序列特征</a>
+  <a href="#go"><span>10</span>功能富集与比较</a>
+  <a href="#epi"><span>11</span>表观特征</a>
+  <a href="#ml"><span>12</span>机器学习</a><h3>查阅与下载</h3>
+  <a href="#review"><span>13</span>结果核对与重筛</a>
   <a href="#files"><span>14</span>示例下载与结果索引</a>
   <a href="#help"><span>15</span>常见问题与引用</a></nav><main><section id="intro"><div class="crumb">入门指南<img class="icon" src="icons/chevron-right.svg" alt="">软件介绍</div>
   <h1>astkR 使用手册</h1>
@@ -58,10 +58,10 @@
 </tr>
 <tr>
 <td>已有 astkR 的 result.rds</td>
-<td><a href="#events">读取已有结果</a>，从所需模块继续</td>
+<td><a href="#events-4">读取结果继续分析</a>，或直接<a href="#review-4">重新筛选、导出图片和报告</a></td>
 </tr>
 </tbody></table></div>
-<p>本手册使用正式版 <strong>0.7.0</strong>。转录本匹配检查、经验估计选项、校正范围、结果重筛、重绘与 HTML 报告均已包含在内。详见<a href="#review">质控与结果复用</a>。</p>
+<p>本手册使用 astkR <strong>0.7.0</strong>。</p>
 
   <footer>
   <a class="next" href="#install">安装与自检<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
@@ -81,7 +81,7 @@ library(astkR)
 packageVersion(&quot;astkR&quot;)
 </code></pre>
 <p>也可手动<a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz">下载 astkR_0.7.0.tar.gz</a>。不要解压或选择 GitHub 自动生成的 Source code。装好 jsonlite 后，运行 <code>install.packages(file.choose(), repos = NULL, type = &quot;source&quot;)</code>，选择下载的文件。更新旧版前请重启 R。</p>
-<p>示例脚本需要 astkR ≥ 0.7.0，显式使用严格 PSI。升级后请重新下载<a href="#files">教程文件</a>，并在新目录运行。</p>
+<p>示例脚本需要 astkR ≥ 0.7.0。若版本与预期不符，用 <code>find.package(&quot;astkR&quot;)</code> 核对加载路径。升级后请重新下载<a href="#files">教程文件</a>，并在新目录运行。</p>
 <h2 id="install-2">用模拟数据自检</h2>
 <pre><code class="language-r">library(astkR)
 source(system.file(&quot;examples&quot;, &quot;demo.R&quot;, package = &quot;astkR&quot;))
@@ -285,7 +285,13 @@ s[, c(&quot;name&quot;,&quot;condition&quot;,&quot;cohort&quot;,&quot;path&quot;
 <p>只做核心分析时，改用以下预检。若文件已解压，可在 <code>source()</code> 后设置 <code>gtf &lt;- &quot;reference/gencode.vM25.annotation.gtf&quot;</code>，FASTA 同理。用正斜线书写 Windows 路径。</p>
 <pre><code class="language-r">preflight(sequence = FALSE, go = FALSE, epi = FALSE, methods = character())
 </code></pre>
-<h2 id="samples-3">选择运行方式</h2>
+<h2 id="samples-3">核对转录本 ID（可选）</h2>
+<p><code>preflight()</code> 检查文件和表头。如果不确定 Salmon 索引和 GTF 是否匹配，可以再运行下面的检查。它会读取完整的定量表和注释、生成事件，但不计算 PSI，也不创建结果目录。下一章的 <code>core()</code> 会自动完成同样的检查。</p>
+<pre><code class="language-r">qc &lt;- astkR::check_astk_inputs(&quot;samples.csv&quot;, gtf)
+qc[, c(&quot;sample&quot;, &quot;transcripts&quot;, &quot;total_tpm&quot;, &quot;zero_tpm&quot;, &quot;missing&quot;, &quot;match_rate&quot;)]
+</code></pre>
+<p><code>match_rate</code> 表示所选事件涉及的去重转录本 ID 中，有多少能在该样本的定量表中找到，<strong>不是测序比对率</strong>。没有事件时为 NA。完全不匹配会停止，部分缺失或 TPM 全零会警告。请核对参考基因组、注释版本、ID 后缀和 Salmon 索引，不要直接删掉版本号。已跑完分析时，直接<a href="#review-2">查看匹配结果与缺失原因</a>。</p>
+<h2 id="samples-4">选择运行方式</h2>
 <p>第一次建议按下一章逐步运行。熟悉后可以用<a href="#files">整套脚本</a>。两种方式选一种，不要在同一输出目录重复执行。需要重跑时，在 <code>source()</code> <strong>之后</strong>指定新目录，如 <code>out &lt;- &quot;result/imef1_trial2&quot;</code>，不要提前建好这个末级目录。</p>
 
   <footer><a href="#chip"><img class="icon" src="icons/arrow-left.svg" alt="">ChIP-seq 信号</a>
@@ -380,7 +386,9 @@ head(r$psi_qc)
 <blockquote>
 <p><code>p_value</code> 不是全实验 FDR。<code>min_tpm</code> 默认 0，提高它会影响样本 PSI 和检验资格。<code>abs_dpsi = 0</code> 关闭效应量筛选。先确定阈值再分析，避免按出图结果反复选择。</p>
 </blockquote>
+<p>需要更换经验 P 值算法或 BH 校正范围时，先看<a href="#review-3">统计选项与示例对照</a>。按本教程运行时，保留上述设置即可。</p>
 <h2 id="events-4">读取已有结果</h2>
+<p>刚运行完 <code>r &lt;- core()</code> 可以直接用 <code>r</code>。只有重新打开 R 时，才需要在项目根目录加载之前保存的结果。</p>
 <pre><code class="language-r">source(&quot;imef1.R&quot;)
 # 如果不是默认目录，在这里重新指定 out
 r &lt;- readRDS(dest(&quot;result.rds&quot;))
@@ -450,113 +458,11 @@ subset(r$significant, event_type == &quot;SE&quot; &amp; dpsi &gt; 0)
 </tbody></table></div>
 
   <footer><a href="#samples"><img class="icon" src="icons/arrow-left.svg" alt="">样本表与预检</a>
-  <a class="next" href="#review">质控与结果复用<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
-  </section>
-<section id="review"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">质控与结果复用</div>
-  <h1>质控与结果复用</h1>
-<p>以下功能均包含在 <strong>0.7.0</strong> 中。<code>run_astk()</code> 保留原有默认值，教程显式选择严格 PSI。已有 <code>result.rds</code> 时可直接跳到重筛或重绘。</p>
-<h2 id="review-1">核对安装版本</h2>
-<p>按<a href="#install">安装说明</a>装好后，在新的 R 会话中确认当前加载的版本和位置。复现本例请保留同一版本的安装包和参数记录。</p>
-<pre><code class="language-r">find.package(&quot;astkR&quot;)
-stopifnot(packageVersion(&quot;astkR&quot;) == &quot;0.7.0&quot;)
-</code></pre>
-<h2 id="review-2">先看定量表是否匹配</h2>
-<p>在示例项目根目录运行。预检会读完整的 GTF 和定量表、生成事件，但不计算 PSI，也不创建结果目录。若直接运行核心分析，同样的检查会自动执行，无须做两次。</p>
-<pre><code class="language-r">source(&quot;imef1.R&quot;)
-qc &lt;- astkR::check_astk_inputs(&quot;samples.csv&quot;, gtf)
-qc[, c(&quot;sample&quot;, &quot;transcripts&quot;, &quot;total_tpm&quot;, &quot;zero_tpm&quot;, &quot;missing&quot;, &quot;match_rate&quot;)]
-</code></pre>
-<p><code>match_rate</code> 的分母是所选事件涉及的去重转录本数，分子是其中在该样本找到的 ID 数，<strong>不是比对率</strong>。无事件时为 NA。完全不匹配会停止，部分缺失或全零会警告。先检查注释版本、ID 后缀和定量索引，不要直接删掉版本号。匹配率高也不能替代核对参考基因组。</p>
-<p>严格模式下，如果包含型 TPM 为 0、事件总 TPM 为 10 且覆盖完整，PSI 是 0；总 TPM 为 0 或缺转录本时是 NA。查看 <code>psi_qc.csv</code>：<code>measured_zero</code> 是覆盖完整且总量为正的实测零包含数；<code>zero_total</code> 是完整但总量为零；<code>incomplete</code> 是转录本不全；<code>below_min_tpm</code> 统计覆盖完整、总量为正但低于门槛的事件。<code>zero_as_zero</code> 单独记录历史模式把零总量计为零的次数。</p>
-<p>本次 8 个样本均匹配 77,663 / 78,095 个事件相关转录本（99.45%）。未匹配的 432 个 ID 全部列在 Salmon 索引 <code>duplicate_clusters.tsv</code> 的 <code>DuplicateRef</code> 中。严格模式下，受影响的 675 个事件未参与检验。遇到覆盖警告时应先核查自己的索引，不能把缺失丰度补零或将保留转录本的 TPM 复制给重复 ID。</p>
-<h2 id="review-3">选定统计口径</h2>
-<p>例如只测试 SE，并换一个全新目录。这里同时切换估计与校正范围，只用于演示，不能把与七类主流程的差异归因于单个参数。</p>
-<pre><code class="language-r">source(&quot;imef1.R&quot;)
-out &lt;- &quot;result/imef1_SE_trial&quot;
-r &lt;- core(types = &quot;SE&quot;, empirical = &quot;finite&quot;, adjust_scope = &quot;comparison&quot;)
-head(r$differential[, c(&quot;tested&quot;, &quot;reference_n&quot;, &quot;dpsi&quot;, &quot;p_raw&quot;, &quot;p_value&quot;)])
-</code></pre>
-<p><code>core()</code> 已传入 <code>psi_policy = &quot;strict&quot;</code>。自己的数据可直接在 <code>run_astk()</code> 中同时指定这三个参数。要按原版兼容口径计算，明确传 <code>psi_policy = &quot;astk&quot;, empirical = &quot;astk&quot;, adjust_scope = &quot;gene&quot;</code>。历史严格 PSI 测试只改了第一个选项。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>选项</th>
-<th>含义</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>empirical = &quot;astk&quot;</code></td>
-<td>历史半尾：背景绝对差严格大于观测绝对差的比例乘 0.5</td>
-</tr>
-<tr>
-<td><code>empirical = &quot;finite&quot;</code></td>
-<td>实验选项：(背景绝对差大于或等于观测值的条数 + 1) / (实际窗口条数 + 1)，不乘 0.5</td>
-</tr>
-<tr>
-<td><code>adjust_scope = &quot;gene&quot;</code></td>
-<td>每个比较内，在同一事件类型的同一基因内做 BH</td>
-</tr>
-<tr>
-<td><code>&quot;event_type&quot;</code></td>
-<td>每个比较内，同类型所有可检验事件做 BH</td>
-</tr>
-<tr>
-<td><code>&quot;comparison&quot;</code></td>
-<td>每个比较内，合并本次所选类型的可检验事件做 BH</td>
-</tr>
-<tr>
-<td><code>&quot;none&quot;</code></td>
-<td>不校正，<code>p_value</code> 等于 <code>p_raw</code></td>
-</tr>
-</tbody></table></div>
-<p>例如观测绝对差是 0.25，窗口内两条差值也都是 0.25，历史估计为 0，实验估计为 1。<code>reference_n</code> 为 2 时，实验估计最小也只有 1/3，不能用 0.05 筛出事件。参考差值可能共享重复；非零估计不等于已经校准的双侧检验，BH 也不代表已证明控制全实验 FDR。所有口径均分开处理不同比较，未检验行不参加校正。</p>
-<p>下表为 iMEF1 七类事件合并运行的结果。固定严格 PSI、P &lt; 0.05、|ΔPSI| &gt; 0.1，所列数字为入选事件数。<code>run_imef1()</code> 也可传入 <code>empirical</code> 和 <code>adjust_scope</code>。两种估计需各运行一次，再按下一节的方法分别重筛。校正范围应在分析前确定，不能按入选数量倒选。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>经验估计</th>
-<th align="right">基因内 BH</th>
-<th align="right">类型内 BH</th>
-<th align="right">比较内 BH</th>
-<th align="right">不校正</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>astk</td>
-<td align="right">173</td>
-<td align="right">4</td>
-<td align="right">4</td>
-<td align="right">587</td>
-</tr>
-<tr>
-<td>finite</td>
-<td align="right">38</td>
-<td align="right">0</td>
-<td align="right">0</td>
-<td align="right">142</td>
-</tr>
-</tbody></table></div>
-<h2 id="review-4">只改筛选或重画图</h2>
-<p>以下示例假设已有主教程的核心结果。只读取可信的 RDS 文件；改成你的实际路径。重筛从所有可检验行的 <code>p_raw</code> 开始，不只看原显著名单。</p>
-<pre><code class="language-r">saved &lt;- &quot;result/imef1/result.rds&quot;
-x &lt;- astkR::refilter_astk(saved, p_value = 0.05, abs_dpsi = 0,
-                          adjust_scope = &quot;event_type&quot;,
-                          output_dir = &quot;result/review_by_type&quot;)
-astkR::plot_astk(x, &quot;result/review_pdf&quot;, format = &quot;pdf&quot;, pointsize = 12)
-html &lt;- astkR::astk_report(saved, &quot;result/original_report&quot;)
-browseURL(html)
-</code></pre>
-<p>第一步关闭效应量筛选，生成新表、新图和新报告；省略 <code>output_dir</code> 则只返回对象。第二步导出重筛后的核心图，可选 <code>png</code>、<code>pdf</code>、<code>svg</code>（需要 Cairo）或 <code>tiff</code>；位图可设 <code>dpi = 300</code>。第三步用原结果单独生成报告。三个目录必须各自不存在。重筛不复制原 TPM，不重做富集、序列、表观或分类。改变样本、注释、PSI 策略、窗口大小或经验算法要重算核心，改变入选名单后需重新运行依赖该名单的下游模块。</p>
-<h2 id="review-5">记录与恢复</h2>
-<p>核心目录包含 <code>input_qc.csv</code>、<code>parameters.json</code>、<code>sessionInfo.txt</code>、<code>stages.csv</code> 和 <code>report.html</code>。报告展示各比较的事件数、检验数、显著数、参数、质控与核心图；移动时保留相邻的 <code>img/</code>。旧 RDS 缺少的输入质控不会凭空补齐。分享前检查样本名和路径。</p>
-<p><code>stages.csv</code> 按 UTC 记录调用内各步骤的开始、完成、失败或中断。若只看到 <code>started</code>，请确认进程是否仍在运行。<code>completed</code> 表示函数返回，富集是否有条目仍以模块状态表为准。脚本在 <code>run_astk()</code> 之外单独调用的模块不计入该日志。已有可读的 <code>result.rds</code> 时按<a href="#files">中断后继续</a>补做所需模块；不自动续写失败目录。</p>
-
-  <footer><a href="#events"><img class="icon" src="icons/arrow-left.svg" alt="">事件与差异剪接</a>
   <a class="next" href="#plots">图表解读<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
   </section>
 <section id="plots"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">图表解读</div>
   <h1>图表解读</h1>
-<p>核心图自动保存在 <code>result/imef1/img/</code>。下图来自 iMEF1 的 0.7.0 严格 PSI 结果。先看样本是否异常，再看显著事件的方向与规模。</p>
+<p>上一章的 iMEF1 结果中，SE 事件有 23 个 ΔPSI 为正、30 个为负。打开 <code>result/imef1/img/</code>，先用 PCA 检查 8 个样本，再看这 53 个显著事件在热图、柱状图和火山图中如何呈现。<code>core()</code> 已经生成这些图，无需再运行绘图代码。</p>
 <h2 id="plots-1">PCA 与热图</h2>
 <figure><a href="img/pca.png" title="放大图片"><img loading="lazy" src="img/pca.png" alt="SE 的 PCA：每个点是一个 RNA 样本。"></a><figcaption>SE 的 PCA：每个点是一个 RNA 样本。</figcaption></figure>
 <p><code>PCA/</code> 使用 PSI 完整且有变化的事件，不限显著。先看同组重复是否聚在一起，有无明显离群。轴整体翻转不改变相对距离；不能单凭分群判断处理导致了差异。</p>
@@ -569,8 +475,9 @@ browseURL(html)
 <p>横向看 ΔPSI 方向，纵向越高代表 P 越小。经验 P 为 0 时图中采用有限高度展示，原始表不变。可在 <code>differential.csv</code> 追查事件，不要从图上倒推精确 P 值。</p>
 <h2 id="plots-3">UpSet 的交集是什么</h2>
 <p>单比较且有显著结果时，<code>upset/</code> 汇总各类型显著<strong>基因</strong>的交集；多比较则按事件类型展示带方向的显著事件交集。两者计数对象不同。同一基因可以贡献多个事件。</p>
+<p>需要 PDF 或高分辨率图片时，可用已有结果<a href="#review-4">重新导出</a>。接下来，我们按高、低 PSI 分组，比较事件的<a href="#sequence">序列特征</a>。</p>
 
-  <footer><a href="#review"><img class="icon" src="icons/arrow-left.svg" alt="">质控与结果复用</a>
+  <footer><a href="#events"><img class="icon" src="icons/arrow-left.svg" alt="">事件与差异剪接</a>
   <a class="next" href="#sequence">序列特征<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
   </section>
 <section id="sequence"><div class="crumb">分析流程<img class="icon" src="icons/chevron-right.svg" alt="">序列特征</div>
@@ -723,6 +630,113 @@ fit$summary
 <p><strong>SE 对照</strong>：CTL 有 11,084 个事件、KO 有 11,202 个事件。分别用 9 个序列特征和加入 8 个 H3K4me3 信号后的 17 个特征，核对每个事件的标签、基因和折号一致后比较五折平均 AUC。CTL 随机森林从 0.7241 变为 0.7291。两个条件、三种算法的变化为 −0.0006 至 +0.0086，不能据此认定加入表观特征一定有帮助。见<a download href="files/imef1-SE.csv">六组对照</a>。</p>
 
   <footer><a href="#epi"><img class="icon" src="icons/arrow-left.svg" alt="">表观特征</a>
+  <a class="next" href="#review">结果核对与重筛<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="review"><div class="crumb">查阅与下载<img class="icon" src="icons/chevron-right.svg" alt="">结果核对与重筛</div>
+  <h1>结果核对与重筛</h1>
+<p>如果结果与示例不同，先核对输入和参数。只想<a href="#review-4">调整筛选条件或导出图片</a>时，直接使用保存的 <code>result.rds</code> 即可，不必重新定量。</p>
+<h2 id="review-1">核对原分析的版本与参数</h2>
+<p>在项目根目录运行，仅读取可信的 RDS 文件。<code>packageVersion()</code> 显示当前安装的版本，<code>original$parameters</code> 记录生成结果时的版本和设置。也可以直接打开结果目录中的 <code>parameters.json</code>。</p>
+<pre><code class="language-r">original &lt;- readRDS(&quot;result/imef1/result.rds&quot;)
+packageVersion(&quot;astkR&quot;)
+original$parameters[c(&quot;version&quot;, &quot;psi_policy&quot;, &quot;empirical&quot;, &quot;adjust_scope&quot;, &quot;p_value&quot;, &quot;abs_dpsi&quot;)]
+</code></pre>
+<h2 id="review-2">为什么有些事件没有 PSI</h2>
+<p>先看 <code>input_qc.csv</code> 中各样本的<a href="#samples-3">转录本匹配率</a>，再看 <code>psi_qc.csv</code> 中各类事件缺失的原因。也可以直接查看上面读入的对象：</p>
+<pre><code class="language-r">original$input_qc[, c(&quot;sample&quot;, &quot;missing&quot;, &quot;match_rate&quot;)]
+head(original$psi_qc)
+</code></pre>
+<p>严格模式下，如果包含型 TPM 为 0、事件总 TPM 为 10 且覆盖完整，PSI 是 0；总 TPM 为 0 或缺转录本时是 NA。查看 <code>psi_qc.csv</code>：<code>measured_zero</code> 是覆盖完整且总量为正的实测零包含数；<code>zero_total</code> 是完整但总量为零；<code>incomplete</code> 是转录本不全；<code>below_min_tpm</code> 统计覆盖完整、总量为正但低于门槛的事件。<code>zero_as_zero</code> 单独记录历史模式把零总量计为零的次数。</p>
+<p>本次 8 个样本均匹配 77,663 / 78,095 个事件相关转录本（99.45%）。未匹配的 432 个 ID 全部列在 Salmon 索引 <code>duplicate_clusters.tsv</code> 的 <code>DuplicateRef</code> 中。严格模式下，受影响的 675 个事件未参与检验。遇到覆盖警告时应先核查自己的索引，不能把缺失丰度补零或将保留转录本的 TPM 复制给重复 ID。</p>
+<h2 id="review-3">选定统计口径</h2>
+<p>只改 BH 校正范围时，可以<a href="#review-4">直接重筛</a>。更换经验 P 值算法则要重新运行核心分析。下面用七类事件演示如何只把 <code>empirical</code> 改为 <code>finite</code>，结果另存，不改变主流程的 <code>r</code> 和 <code>out</code>。在项目根目录运行，确保新目录尚不存在。</p>
+<pre><code class="language-r">trial &lt;- astkR::run_astk(
+  samples = &quot;samples.csv&quot;, gtf = &quot;reference/gencode.vM25.annotation.gtf.gz&quot;,
+  output_dir = &quot;result/imef1_finite&quot;, event_type = &quot;ALL&quot;,
+  psi_policy = &quot;strict&quot;, empirical = &quot;finite&quot;, adjust_scope = &quot;gene&quot;,
+  p_value = 0.05, abs_dpsi = 0.1
+)
+nrow(trial$significant)
+</code></pre>
+<p>在本次 iMEF1 测试中，入选事件数从 173 个变为 38 个。两次都使用严格 PSI 和基因内 BH 校正。要按原版兼容口径计算，明确传 <code>psi_policy = &quot;astk&quot;, empirical = &quot;astk&quot;, adjust_scope = &quot;gene&quot;</code>。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>选项</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>empirical = &quot;astk&quot;</code></td>
+<td>历史半尾：背景绝对差严格大于观测绝对差的比例乘 0.5</td>
+</tr>
+<tr>
+<td><code>empirical = &quot;finite&quot;</code></td>
+<td>实验选项：(背景绝对差大于或等于观测值的条数 + 1) / (实际窗口条数 + 1)，不乘 0.5</td>
+</tr>
+<tr>
+<td><code>adjust_scope = &quot;gene&quot;</code></td>
+<td>每个比较内，在同一事件类型的同一基因内做 BH</td>
+</tr>
+<tr>
+<td><code>&quot;event_type&quot;</code></td>
+<td>每个比较内，同类型所有可检验事件做 BH</td>
+</tr>
+<tr>
+<td><code>&quot;comparison&quot;</code></td>
+<td>每个比较内，合并本次所选类型的可检验事件做 BH</td>
+</tr>
+<tr>
+<td><code>&quot;none&quot;</code></td>
+<td>不校正，<code>p_value</code> 等于 <code>p_raw</code></td>
+</tr>
+</tbody></table></div>
+<p>例如观测绝对差是 0.25，窗口内两条差值也都是 0.25，历史估计为 0，实验估计为 1。<code>reference_n</code> 为 2 时，实验估计最小也只有 1/3，不能用 0.05 筛出事件。参考差值可能共享重复；非零估计不等于已经校准的双侧检验，BH 也不代表已证明控制全实验 FDR。所有口径均分开处理不同比较，未检验行不参加校正。</p>
+<p>下表为 iMEF1 七类事件合并运行的结果。固定严格 PSI、P &lt; 0.05、|ΔPSI| &gt; 0.1，所列数字为入选事件数。<code>run_imef1()</code> 也可传入 <code>empirical</code> 和 <code>adjust_scope</code>。两种估计需各运行一次，再按下一节的方法分别重筛。校正范围应在分析前确定，不能按入选数量倒选。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>经验估计</th>
+<th align="right">基因内 BH</th>
+<th align="right">类型内 BH</th>
+<th align="right">比较内 BH</th>
+<th align="right">不校正</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>astk</td>
+<td align="right">173</td>
+<td align="right">4</td>
+<td align="right">4</td>
+<td align="right">587</td>
+</tr>
+<tr>
+<td>finite</td>
+<td align="right">38</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">142</td>
+</tr>
+</tbody></table></div>
+<h2 id="review-4">重新筛选、导出图片和报告</h2>
+<p><strong>只改校正范围。</strong> 下面从主教程所有可检验事件的 <code>p_raw</code> 重新做类型内 BH 校正，保持原来的 P 值和 ΔPSI 阈值。iMEF1 示例中入选事件从 173 个变为 4 个。<code>output_dir</code> 用于另存表格、图片和报告，省略它则只返回对象。</p>
+<pre><code class="language-r">x &lt;- astkR::refilter_astk(&quot;result/imef1/result.rds&quot;, adjust_scope = &quot;event_type&quot;,
+                         output_dir = &quot;result/review_by_type&quot;)
+nrow(x$significant)
+</code></pre>
+<p><strong>只导出图片或报告。</strong> 以下两条命令分别使用原始结果，可独立运行。要导出重筛结果，把路径 <code>&quot;result/imef1/result.rds&quot;</code> 换成 <code>x</code>。每次导出都要指定尚不存在的目录。</p>
+<pre><code class="language-r">astkR::plot_astk(&quot;result/imef1/result.rds&quot;, &quot;result/review_pdf&quot;, format = &quot;pdf&quot;, pointsize = 12)
+</code></pre>
+<pre><code class="language-r">html &lt;- astkR::astk_report(&quot;result/imef1/result.rds&quot;, &quot;result/original_report&quot;)
+browseURL(html)
+</code></pre>
+<p>图片保存在 <code>result/review_pdf/img/</code>。可选 <code>png</code>、<code>pdf</code>、<code>svg</code>（需要 Cairo）或 <code>tiff</code>，位图可设 <code>dpi = 300</code>。</p>
+<p>重筛不复制原 TPM，也不会自动更新下游分析。改变入选名单后，请重跑依赖该名单的模块。改变样本、注释、PSI 策略、窗口大小或经验算法时，需要重新运行核心分析。</p>
+<h2 id="review-5">记录与恢复</h2>
+<p>核心目录包含 <code>input_qc.csv</code>、<code>parameters.json</code>、<code>sessionInfo.txt</code>、<code>stages.csv</code> 和 <code>report.html</code>。报告展示各比较的事件数、检验数、显著数、参数、质控与核心图；移动时保留相邻的 <code>img/</code>。旧 RDS 缺少的输入质控不会凭空补齐。分享前检查样本名和路径。</p>
+<p><code>stages.csv</code> 按 UTC 记录调用内各步骤的开始、完成、失败或中断。若只看到 <code>started</code>，请确认进程是否仍在运行。<code>completed</code> 表示函数返回，富集是否有条目仍以模块状态表为准。脚本在 <code>run_astk()</code> 之外单独调用的模块不计入该日志。已有可读的 <code>result.rds</code> 时按<a href="#files-4">中断后继续</a>补做所需模块；不自动续写失败目录。</p>
+
+  <footer><a href="#ml"><img class="icon" src="icons/arrow-left.svg" alt="">机器学习</a>
   <a class="next" href="#files">示例下载与结果索引<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
   </section>
 <section id="files"><div class="crumb">查阅与下载<img class="icon" src="icons/chevron-right.svg" alt="">示例下载与结果索引</div>
@@ -824,7 +838,7 @@ r &lt;- run_imef1(types = &quot;SE&quot;, sequence = FALSE, go = FALSE,
 <h2 id="files-4">中断后继续</h2>
 <p>确认失败原因并保留原目录。核心完成后可用 <code>source(&quot;imef1.R&quot;)</code>，重新设置原 <code>out</code>，运行 <code>r &lt;- readRDS(dest(&quot;result.rds&quot;))</code>，只调用还没开始的模块。若某模块已经留下部分文件，改用新的输出目录单独运行相应公开函数，不把新旧文件混合。切换阈值或样本必须重建依赖这些参数的结果。</p>
 
-  <footer><a href="#ml"><img class="icon" src="icons/arrow-left.svg" alt="">机器学习</a>
+  <footer><a href="#review"><img class="icon" src="icons/arrow-left.svg" alt="">结果核对与重筛</a>
   <a class="next" href="#help">常见问题与引用<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
   </section>
 <section id="help"><div class="crumb">查阅与下载<img class="icon" src="icons/chevron-right.svg" alt="">常见问题与引用</div>

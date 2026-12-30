@@ -15,9 +15,9 @@ astkR 的分析流程与功能设计参考了 [ASTK（Alternative Splicing ToolK
 | RNA-seq 和 ChIP-seq 的 FASTQ | [确认分组、准备参考文件](#design)，再分别[定量](#rna)和[生成信号轨道](#chip) |
 | 转录本 quant.sf 和匹配 GTF | [填写样本表](#samples)，可以直接做差异剪接 |
 | 另有基因组 FASTA 或 BigWig | 核心分析后加入[序列](#sequence)或[表观特征](#epi) |
-| 已有 astkR 的 result.rds | [读取已有结果](#events)，从所需模块继续 |
+| 已有 astkR 的 result.rds | [读取结果继续分析](#events-4)，或直接[重新筛选、导出图片和报告](#review-4) |
 
-本手册使用正式版 **0.7.0**。转录本匹配检查、经验估计选项、校正范围、结果重筛、重绘与 HTML 报告均已包含在内。详见[质控与结果复用](#review)。
+本手册使用 astkR **0.7.0**。
 
 <!-- install 入门指南 安装与自检 -->
 # 安装与自检
@@ -41,7 +41,7 @@ packageVersion("astkR")
 
 也可手动[下载 astkR_0.7.0.tar.gz](https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz)。不要解压或选择 GitHub 自动生成的 Source code。装好 jsonlite 后，运行 `install.packages(file.choose(), repos = NULL, type = "source")`，选择下载的文件。更新旧版前请重启 R。
 
-示例脚本需要 astkR ≥ 0.7.0，显式使用严格 PSI。升级后请重新下载[教程文件](#files)，并在新目录运行。
+示例脚本需要 astkR ≥ 0.7.0。若版本与预期不符，用 `find.package("astkR")` 核对加载路径。升级后请重新下载[教程文件](#files)，并在新目录运行。
 
 ## 用模拟数据自检
 
@@ -253,6 +253,17 @@ s[, c("name","condition","cohort","path")]
 preflight(sequence = FALSE, go = FALSE, epi = FALSE, methods = character())
 ```
 
+## 核对转录本 ID（可选）
+
+`preflight()` 检查文件和表头。如果不确定 Salmon 索引和 GTF 是否匹配，可以再运行下面的检查。它会读取完整的定量表和注释、生成事件，但不计算 PSI，也不创建结果目录。下一章的 `core()` 会自动完成同样的检查。
+
+```r
+qc <- astkR::check_astk_inputs("samples.csv", gtf)
+qc[, c("sample", "transcripts", "total_tpm", "zero_tpm", "missing", "match_rate")]
+```
+
+`match_rate` 表示所选事件涉及的去重转录本 ID 中，有多少能在该样本的定量表中找到，**不是测序比对率**。没有事件时为 NA。完全不匹配会停止，部分缺失或 TPM 全零会警告。请核对参考基因组、注释版本、ID 后缀和 Salmon 索引，不要直接删掉版本号。已跑完分析时，直接[查看匹配结果与缺失原因](#review-2)。
+
 ## 选择运行方式
 
 第一次建议按下一章逐步运行。熟悉后可以用[整套脚本](#files)。两种方式选一种，不要在同一输出目录重复执行。需要重跑时，在 `source()` **之后**指定新目录，如 `out <- "result/imef1_trial2"`，不要提前建好这个末级目录。
@@ -314,7 +325,11 @@ head(r$psi_qc)
 
 > `p_value` 不是全实验 FDR。`min_tpm` 默认 0，提高它会影响样本 PSI 和检验资格。`abs_dpsi = 0` 关闭效应量筛选。先确定阈值再分析，避免按出图结果反复选择。
 
+需要更换经验 P 值算法或 BH 校正范围时，先看[统计选项与示例对照](#review-3)。按本教程运行时，保留上述设置即可。
+
 ## 读取已有结果
+
+刚运行完 `r <- core()` 可以直接用 `r`。只有重新打开 R 时，才需要在项目根目录加载之前保存的结果。
 
 ```r
 source("imef1.R")
@@ -336,93 +351,10 @@ subset(r$significant, event_type == "SE" & dpsi > 0)
 | AF | 29,721 | 18,122 | 9 | 16 |
 | AL | 5,836 | 3,289 | 5 | 7 |
 
-<!-- review 分析流程 质控与结果复用 -->
-# 质控与结果复用
-
-以下功能均包含在 **0.7.0** 中。`run_astk()` 保留原有默认值，教程显式选择严格 PSI。已有 `result.rds` 时可直接跳到重筛或重绘。
-
-## 核对安装版本
-
-按[安装说明](#install)装好后，在新的 R 会话中确认当前加载的版本和位置。复现本例请保留同一版本的安装包和参数记录。
-
-```r
-find.package("astkR")
-stopifnot(packageVersion("astkR") == "0.7.0")
-```
-
-## 先看定量表是否匹配
-
-在示例项目根目录运行。预检会读完整的 GTF 和定量表、生成事件，但不计算 PSI，也不创建结果目录。若直接运行核心分析，同样的检查会自动执行，无须做两次。
-
-```r
-source("imef1.R")
-qc <- astkR::check_astk_inputs("samples.csv", gtf)
-qc[, c("sample", "transcripts", "total_tpm", "zero_tpm", "missing", "match_rate")]
-```
-
-`match_rate` 的分母是所选事件涉及的去重转录本数，分子是其中在该样本找到的 ID 数，**不是比对率**。无事件时为 NA。完全不匹配会停止，部分缺失或全零会警告。先检查注释版本、ID 后缀和定量索引，不要直接删掉版本号。匹配率高也不能替代核对参考基因组。
-
-严格模式下，如果包含型 TPM 为 0、事件总 TPM 为 10 且覆盖完整，PSI 是 0；总 TPM 为 0 或缺转录本时是 NA。查看 `psi_qc.csv`：`measured_zero` 是覆盖完整且总量为正的实测零包含数；`zero_total` 是完整但总量为零；`incomplete` 是转录本不全；`below_min_tpm` 统计覆盖完整、总量为正但低于门槛的事件。`zero_as_zero` 单独记录历史模式把零总量计为零的次数。
-
-本次 8 个样本均匹配 77,663 / 78,095 个事件相关转录本（99.45%）。未匹配的 432 个 ID 全部列在 Salmon 索引 `duplicate_clusters.tsv` 的 `DuplicateRef` 中。严格模式下，受影响的 675 个事件未参与检验。遇到覆盖警告时应先核查自己的索引，不能把缺失丰度补零或将保留转录本的 TPM 复制给重复 ID。
-
-## 选定统计口径
-
-例如只测试 SE，并换一个全新目录。这里同时切换估计与校正范围，只用于演示，不能把与七类主流程的差异归因于单个参数。
-
-```r
-source("imef1.R")
-out <- "result/imef1_SE_trial"
-r <- core(types = "SE", empirical = "finite", adjust_scope = "comparison")
-head(r$differential[, c("tested", "reference_n", "dpsi", "p_raw", "p_value")])
-```
-
-`core()` 已传入 `psi_policy = "strict"`。自己的数据可直接在 `run_astk()` 中同时指定这三个参数。要按原版兼容口径计算，明确传 `psi_policy = "astk", empirical = "astk", adjust_scope = "gene"`。历史严格 PSI 测试只改了第一个选项。
-
-| 选项 | 含义 |
-|---|---|
-| `empirical = "astk"` | 历史半尾：背景绝对差严格大于观测绝对差的比例乘 0.5 |
-| `empirical = "finite"` | 实验选项：(背景绝对差大于或等于观测值的条数 + 1) / (实际窗口条数 + 1)，不乘 0.5 |
-| `adjust_scope = "gene"` | 每个比较内，在同一事件类型的同一基因内做 BH |
-| `"event_type"` | 每个比较内，同类型所有可检验事件做 BH |
-| `"comparison"` | 每个比较内，合并本次所选类型的可检验事件做 BH |
-| `"none"` | 不校正，`p_value` 等于 `p_raw` |
-
-例如观测绝对差是 0.25，窗口内两条差值也都是 0.25，历史估计为 0，实验估计为 1。`reference_n` 为 2 时，实验估计最小也只有 1/3，不能用 0.05 筛出事件。参考差值可能共享重复；非零估计不等于已经校准的双侧检验，BH 也不代表已证明控制全实验 FDR。所有口径均分开处理不同比较，未检验行不参加校正。
-
-下表为 iMEF1 七类事件合并运行的结果。固定严格 PSI、P < 0.05、|ΔPSI| > 0.1，所列数字为入选事件数。`run_imef1()` 也可传入 `empirical` 和 `adjust_scope`。两种估计需各运行一次，再按下一节的方法分别重筛。校正范围应在分析前确定，不能按入选数量倒选。
-
-| 经验估计 | 基因内 BH | 类型内 BH | 比较内 BH | 不校正 |
-|---|---:|---:|---:|---:|
-| astk | 173 | 4 | 4 | 587 |
-| finite | 38 | 0 | 0 | 142 |
-
-## 只改筛选或重画图
-
-以下示例假设已有主教程的核心结果。只读取可信的 RDS 文件；改成你的实际路径。重筛从所有可检验行的 `p_raw` 开始，不只看原显著名单。
-
-```r
-saved <- "result/imef1/result.rds"
-x <- astkR::refilter_astk(saved, p_value = 0.05, abs_dpsi = 0,
-                          adjust_scope = "event_type",
-                          output_dir = "result/review_by_type")
-astkR::plot_astk(x, "result/review_pdf", format = "pdf", pointsize = 12)
-html <- astkR::astk_report(saved, "result/original_report")
-browseURL(html)
-```
-
-第一步关闭效应量筛选，生成新表、新图和新报告；省略 `output_dir` 则只返回对象。第二步导出重筛后的核心图，可选 `png`、`pdf`、`svg`（需要 Cairo）或 `tiff`；位图可设 `dpi = 300`。第三步用原结果单独生成报告。三个目录必须各自不存在。重筛不复制原 TPM，不重做富集、序列、表观或分类。改变样本、注释、PSI 策略、窗口大小或经验算法要重算核心，改变入选名单后需重新运行依赖该名单的下游模块。
-
-## 记录与恢复
-
-核心目录包含 `input_qc.csv`、`parameters.json`、`sessionInfo.txt`、`stages.csv` 和 `report.html`。报告展示各比较的事件数、检验数、显著数、参数、质控与核心图；移动时保留相邻的 `img/`。旧 RDS 缺少的输入质控不会凭空补齐。分享前检查样本名和路径。
-
-`stages.csv` 按 UTC 记录调用内各步骤的开始、完成、失败或中断。若只看到 `started`，请确认进程是否仍在运行。`completed` 表示函数返回，富集是否有条目仍以模块状态表为准。脚本在 `run_astk()` 之外单独调用的模块不计入该日志。已有可读的 `result.rds` 时按[中断后继续](#files)补做所需模块；不自动续写失败目录。
-
 <!-- plots 分析流程 图表解读 -->
 # 图表解读
 
-核心图自动保存在 `result/imef1/img/`。下图来自 iMEF1 的 0.7.0 严格 PSI 结果。先看样本是否异常，再看显著事件的方向与规模。
+上一章的 iMEF1 结果中，SE 事件有 23 个 ΔPSI 为正、30 个为负。打开 `result/imef1/img/`，先用 PCA 检查 8 个样本，再看这 53 个显著事件在热图、柱状图和火山图中如何呈现。`core()` 已经生成这些图，无需再运行绘图代码。
 
 ## PCA 与热图
 
@@ -447,6 +379,8 @@ browseURL(html)
 ## UpSet 的交集是什么
 
 单比较且有显著结果时，`upset/` 汇总各类型显著**基因**的交集；多比较则按事件类型展示带方向的显著事件交集。两者计数对象不同。同一基因可以贡献多个事件。
+
+需要 PDF 或高分辨率图片时，可用已有结果[重新导出](#review-4)。接下来，我们按高、低 PSI 分组，比较事件的[序列特征](#sequence)。
 
 <!-- sequence 分析流程 序列特征 -->
 # 序列特征
@@ -618,6 +552,99 @@ fit$summary
 `auc_drop` 较大说明模型更依赖该列，不代表有因果作用。相关特征可相互替代。要评估表观信息的增益，应对同一批事件使用相同折分比较仅序列与联合特征。
 
 **SE 对照**：CTL 有 11,084 个事件、KO 有 11,202 个事件。分别用 9 个序列特征和加入 8 个 H3K4me3 信号后的 17 个特征，核对每个事件的标签、基因和折号一致后比较五折平均 AUC。CTL 随机森林从 0.7241 变为 0.7291。两个条件、三种算法的变化为 −0.0006 至 +0.0086，不能据此认定加入表观特征一定有帮助。见[六组对照](files/imef1-SE.csv)。
+
+<!-- review 查阅与下载 结果核对与重筛 -->
+# 结果核对与重筛
+
+如果结果与示例不同，先核对输入和参数。只想[调整筛选条件或导出图片](#review-4)时，直接使用保存的 `result.rds` 即可，不必重新定量。
+
+## 核对原分析的版本与参数
+
+在项目根目录运行，仅读取可信的 RDS 文件。`packageVersion()` 显示当前安装的版本，`original$parameters` 记录生成结果时的版本和设置。也可以直接打开结果目录中的 `parameters.json`。
+
+```r
+original <- readRDS("result/imef1/result.rds")
+packageVersion("astkR")
+original$parameters[c("version", "psi_policy", "empirical", "adjust_scope", "p_value", "abs_dpsi")]
+```
+
+## 为什么有些事件没有 PSI
+
+先看 `input_qc.csv` 中各样本的[转录本匹配率](#samples-3)，再看 `psi_qc.csv` 中各类事件缺失的原因。也可以直接查看上面读入的对象：
+
+```r
+original$input_qc[, c("sample", "missing", "match_rate")]
+head(original$psi_qc)
+```
+
+严格模式下，如果包含型 TPM 为 0、事件总 TPM 为 10 且覆盖完整，PSI 是 0；总 TPM 为 0 或缺转录本时是 NA。查看 `psi_qc.csv`：`measured_zero` 是覆盖完整且总量为正的实测零包含数；`zero_total` 是完整但总量为零；`incomplete` 是转录本不全；`below_min_tpm` 统计覆盖完整、总量为正但低于门槛的事件。`zero_as_zero` 单独记录历史模式把零总量计为零的次数。
+
+本次 8 个样本均匹配 77,663 / 78,095 个事件相关转录本（99.45%）。未匹配的 432 个 ID 全部列在 Salmon 索引 `duplicate_clusters.tsv` 的 `DuplicateRef` 中。严格模式下，受影响的 675 个事件未参与检验。遇到覆盖警告时应先核查自己的索引，不能把缺失丰度补零或将保留转录本的 TPM 复制给重复 ID。
+
+## 选定统计口径
+
+只改 BH 校正范围时，可以[直接重筛](#review-4)。更换经验 P 值算法则要重新运行核心分析。下面用七类事件演示如何只把 `empirical` 改为 `finite`，结果另存，不改变主流程的 `r` 和 `out`。在项目根目录运行，确保新目录尚不存在。
+
+```r
+trial <- astkR::run_astk(
+  samples = "samples.csv", gtf = "reference/gencode.vM25.annotation.gtf.gz",
+  output_dir = "result/imef1_finite", event_type = "ALL",
+  psi_policy = "strict", empirical = "finite", adjust_scope = "gene",
+  p_value = 0.05, abs_dpsi = 0.1
+)
+nrow(trial$significant)
+```
+
+在本次 iMEF1 测试中，入选事件数从 173 个变为 38 个。两次都使用严格 PSI 和基因内 BH 校正。要按原版兼容口径计算，明确传 `psi_policy = "astk", empirical = "astk", adjust_scope = "gene"`。
+
+| 选项 | 含义 |
+|---|---|
+| `empirical = "astk"` | 历史半尾：背景绝对差严格大于观测绝对差的比例乘 0.5 |
+| `empirical = "finite"` | 实验选项：(背景绝对差大于或等于观测值的条数 + 1) / (实际窗口条数 + 1)，不乘 0.5 |
+| `adjust_scope = "gene"` | 每个比较内，在同一事件类型的同一基因内做 BH |
+| `"event_type"` | 每个比较内，同类型所有可检验事件做 BH |
+| `"comparison"` | 每个比较内，合并本次所选类型的可检验事件做 BH |
+| `"none"` | 不校正，`p_value` 等于 `p_raw` |
+
+例如观测绝对差是 0.25，窗口内两条差值也都是 0.25，历史估计为 0，实验估计为 1。`reference_n` 为 2 时，实验估计最小也只有 1/3，不能用 0.05 筛出事件。参考差值可能共享重复；非零估计不等于已经校准的双侧检验，BH 也不代表已证明控制全实验 FDR。所有口径均分开处理不同比较，未检验行不参加校正。
+
+下表为 iMEF1 七类事件合并运行的结果。固定严格 PSI、P < 0.05、|ΔPSI| > 0.1，所列数字为入选事件数。`run_imef1()` 也可传入 `empirical` 和 `adjust_scope`。两种估计需各运行一次，再按下一节的方法分别重筛。校正范围应在分析前确定，不能按入选数量倒选。
+
+| 经验估计 | 基因内 BH | 类型内 BH | 比较内 BH | 不校正 |
+|---|---:|---:|---:|---:|
+| astk | 173 | 4 | 4 | 587 |
+| finite | 38 | 0 | 0 | 142 |
+
+## 重新筛选、导出图片和报告
+
+**只改校正范围。** 下面从主教程所有可检验事件的 `p_raw` 重新做类型内 BH 校正，保持原来的 P 值和 ΔPSI 阈值。iMEF1 示例中入选事件从 173 个变为 4 个。`output_dir` 用于另存表格、图片和报告，省略它则只返回对象。
+
+```r
+x <- astkR::refilter_astk("result/imef1/result.rds", adjust_scope = "event_type",
+                         output_dir = "result/review_by_type")
+nrow(x$significant)
+```
+
+**只导出图片或报告。** 以下两条命令分别使用原始结果，可独立运行。要导出重筛结果，把路径 `"result/imef1/result.rds"` 换成 `x`。每次导出都要指定尚不存在的目录。
+
+```r
+astkR::plot_astk("result/imef1/result.rds", "result/review_pdf", format = "pdf", pointsize = 12)
+```
+
+```r
+html <- astkR::astk_report("result/imef1/result.rds", "result/original_report")
+browseURL(html)
+```
+
+图片保存在 `result/review_pdf/img/`。可选 `png`、`pdf`、`svg`（需要 Cairo）或 `tiff`，位图可设 `dpi = 300`。
+
+重筛不复制原 TPM，也不会自动更新下游分析。改变入选名单后，请重跑依赖该名单的模块。改变样本、注释、PSI 策略、窗口大小或经验算法时，需要重新运行核心分析。
+
+## 记录与恢复
+
+核心目录包含 `input_qc.csv`、`parameters.json`、`sessionInfo.txt`、`stages.csv` 和 `report.html`。报告展示各比较的事件数、检验数、显著数、参数、质控与核心图；移动时保留相邻的 `img/`。旧 RDS 缺少的输入质控不会凭空补齐。分享前检查样本名和路径。
+
+`stages.csv` 按 UTC 记录调用内各步骤的开始、完成、失败或中断。若只看到 `started`，请确认进程是否仍在运行。`completed` 表示函数返回，富集是否有条目仍以模块状态表为准。脚本在 `run_astk()` 之外单独调用的模块不计入该日志。已有可读的 `result.rds` 时按[中断后继续](#files-4)补做所需模块；不自动续写失败目录。
 
 <!-- files 查阅与下载 示例下载与结果索引 -->
 # 示例下载与结果索引

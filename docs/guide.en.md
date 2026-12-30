@@ -15,9 +15,9 @@ The workflow and features draw on [ASTK (Alternative Splicing ToolKit)](https://
 | RNA-seq and ChIP-seq FASTQ files | [Check the design and prepare references](#design), then [quantify RNA](#rna) and [generate signal tracks](#chip) |
 | Transcript quant.sf files and matching GTF | [Prepare the sample sheet](#samples) and run differential splicing analysis |
 | A genome FASTA or BigWig tracks as well | Add [sequence](#sequence) or [epigenetic features](#epi) after the core analysis |
-| An astkR result.rds file | [Load the saved result](#events) and continue with the module you need |
+| An astkR result.rds file | [Resume analysis](#events-4) or [refilter events and export plots or reports](#review-4) |
 
-This manual uses stable release **0.7.0**. Transcript matching, empirical estimators, adjustment scopes, refiltering, plotting and HTML reports are included. See [QC and result reuse](#review).
+This manual uses astkR **0.7.0**.
 
 <!-- install Getting_started Installation -->
 # Installation and self-test
@@ -41,7 +41,7 @@ packageVersion("astkR")
 
 Alternatively, [download astkR_0.7.0.tar.gz](https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz). Keep it compressed and avoid GitHub's automatically generated Source code archives. After installing jsonlite, run `install.packages(file.choose(), repos = NULL, type = "source")` and select the downloaded package. Restart R before updating an existing installation.
 
-The tutorial requires astkR ≥ 0.7.0 and explicitly uses strict PSI. After upgrading, download the [tutorial files](#files) again and use a new output directory.
+The tutorial requires astkR ≥ 0.7.0. If the version differs from what you expected, check the library path with `find.package("astkR")`. After upgrading, download the [tutorial files](#files) again and use a new output directory.
 
 ## Test with simulated data
 
@@ -253,6 +253,17 @@ For core analysis only, use the check below instead. For uncompressed files, set
 preflight(sequence = FALSE, go = FALSE, epi = FALSE, methods = character())
 ```
 
+## Check transcript IDs (optional)
+
+`preflight()` checks files and column headers. If you are unsure whether the Salmon index matches the GTF, run the check below. It reads the full quantifications and annotation and generates events, but does not compute PSI or create a results directory. The next chapter's `core()` runs this check automatically.
+
+```r
+qc <- astkR::check_astk_inputs("samples.csv", gtf)
+qc[, c("sample", "transcripts", "total_tpm", "zero_tpm", "missing", "match_rate")]
+```
+
+`match_rate` is the fraction of distinct transcript IDs from the selected events found in that sample. It is **not a read mapping rate**. It is NA if there are no events. No matching IDs stops the analysis. Partial matches or all-zero TPM generate warnings. Check the assembly, annotation version, ID suffixes and Salmon index. Do not strip version numbers to force a match. If you have already run the analysis, [inspect the saved checks and missing PSI counts](#review-2).
+
 ## Choose how to run
 
 For a first run, follow the next chapters step by step. Later you can use the [combined workflow](#files). Do not run both in the same directory. To repeat an analysis, set a new path such as `out <- "result/imef1_trial2"` **after** `source()`. Do not create the final directory yourself.
@@ -314,7 +325,11 @@ Within each comparison and event type, the method uses PSI differences between r
 
 > `p_value` is not an experiment-wide FDR. Raising `min_tpm` above its default of 0 affects PSI availability and testing eligibility. `abs_dpsi = 0` disables the effect filter. Choose thresholds before inspecting results.
 
+To change the empirical estimator or BH adjustment scope, first [compare the statistical settings](#review-3). Keep the settings above to follow the tutorial.
+
 ## Load a saved result
+
+If you just ran `r <- core()`, keep using `r`. Only reload the saved result from the project root when returning in a new R session.
 
 ```r
 source("imef1.R")
@@ -336,95 +351,10 @@ subset(r$significant, event_type == "SE" & dpsi > 0)
 | AF | 29,721 | 18,122 | 9 | 16 |
 | AL | 5,836 | 3,289 | 5 | 7 |
 
-<!-- review Analysis QC and result reuse -->
-# Quality control and result reuse
-
-All the functions below are included in **0.7.0**. `run_astk()` preserves its original defaults. The tutorial explicitly selects strict PSI. With an existing `result.rds`, go straight to filtering or plotting.
-
-## Verify the installation
-
-Follow the [installation instructions](#install), then check the active version and location in a fresh R session. Keep the package archive and settings for reproducibility.
-
-```r
-find.package("astkR")
-stopifnot(packageVersion("astkR") == "0.7.0")
-```
-
-## Check transcript matching
-
-Run this in the example project root. The check reads the entire GTF and quantifications and generates event definitions without computing PSI or creating a results directory. The core analysis performs the same checks automatically, so you do not need to run them twice.
-
-```r
-source("imef1.R")
-qc <- astkR::check_astk_inputs("samples.csv", gtf)
-qc[, c("sample", "transcripts", "total_tpm", "zero_tpm", "missing", "match_rate")]
-```
-
-`match_rate` is the fraction of distinct transcripts from the selected events whose IDs occur in that sample. It is **not a read mapping rate**. It is NA if there are no events. No matching IDs stops analysis. Partial matches or all-zero TPM generate warnings. Check annotation versions, ID suffixes and the quantification index. Do not strip version numbers to force a match. Even a high match rate cannot verify the assembly.
-
-Under strict PSI, complete coverage with inclusion TPM of 0 and total TPM of 10 gives PSI 0. A zero total or a missing transcript gives NA. In `psi_qc.csv`, `measured_zero` counts observed zero inclusion with complete coverage and positive total abundance. `zero_total` counts complete events with zero total, `incomplete` counts missing transcript coverage, and `below_min_tpm` counts complete events with positive but insufficient abundance. `zero_as_zero` records zero totals reported as PSI 0 under the historical policy.
-
-All eight samples matched 77,663 of 78,095 event transcripts (99.45%). All 432 missing IDs were listed as `DuplicateRef` in the Salmon index file `duplicate_clusters.tsv`. Strict PSI excluded the 675 affected events from testing. Investigate coverage warnings against your own index. Do not fill missing values with zero or copy the retained transcript TPM to duplicate IDs.
-
-## Choose statistical settings
-
-This example tests SE alone in a new directory. It changes both the estimator and adjustment scope, so differences from the seven-type analysis cannot be attributed to a single parameter.
-
-```r
-source("imef1.R")
-out <- "result/imef1_SE_trial"
-r <- core(types = "SE", empirical = "finite", adjust_scope = "comparison")
-head(r$differential[, c("tested", "reference_n", "dpsi", "p_raw", "p_value")])
-```
-
-`core()` sets `psi_policy = "strict"`. Pass all three settings directly to `run_astk()` for your own data. To reproduce the historical compatibility settings, use `psi_policy = "astk", empirical = "astk", adjust_scope = "gene"`. Historical strict PSI runs changed only the first setting.
-
-| Option | Meaning |
-|---|---|
-| `empirical = "astk"` | Historical half-tail: half the fraction of absolute background differences strictly greater than the observed magnitude |
-| `empirical = "finite"` | Experimental: (count at least as large as the observed magnitude + 1) / (actual window size + 1), without halving |
-| `adjust_scope = "gene"` | BH adjustment within each gene and event type in a comparison |
-| `"event_type"` | BH across all tested events of one type in a comparison |
-| `"comparison"` | BH across all tested events of the selected types in a comparison |
-| `"none"` | No adjustment; `p_value` equals `p_raw` |
-
-If the observed absolute difference and both reference differences are 0.25, the historical estimate is 0 and the experimental estimate is 1. With `reference_n` of 2, the smallest experimental estimate is 1/3, so nothing passes a 0.05 cutoff. Reference differences can share replicates. A nonzero estimate does not establish a calibrated two-sided test, and BH does not guarantee experiment-wide FDR control here. Comparisons always remain separate. Untested rows do not enter adjustment.
-
-These selected event counts use all seven iMEF1 types, strict PSI, P < 0.05 and |ΔPSI| > 0.1. `run_imef1()` also accepts `empirical` and `adjust_scope`. Run the core once per estimator, then refilter each result as shown below. Choose the correction scope before analysis, not by the number of hits.
-
-| Estimator | Gene BH | Event type BH | Comparison BH | Unadjusted |
-|---|---:|---:|---:|---:|
-| astk | 173 | 4 | 4 | 587 |
-| finite | 38 | 0 | 0 | 142 |
-
-## Refilter or redraw without recomputing PSI
-
-Use the main tutorial's saved core result or substitute your own path. Only open trusted RDS files. Refiltering starts from `p_raw` for all tested rows, not just the original significant list.
-
-```r
-saved <- "result/imef1/result.rds"
-x <- astkR::refilter_astk(saved, p_value = 0.05, abs_dpsi = 0,
-                          adjust_scope = "event_type",
-                          output_dir = "result/review_by_type")
-astkR::plot_astk(x, "result/review_pdf", format = "pdf", pointsize = 12)
-html <- astkR::astk_report(saved, "result/original_report")
-browseURL(html)
-```
-
-The first step disables the effect filter and writes new tables, plots and a report. Omit `output_dir` to return only the object. The second exports the refiltered core plots in `png`, `pdf`, `svg` (requires Cairo) or `tiff` format. Use `dpi = 300` for raster output. The third generates a separate report from the original result. All three directories must be new.
-
-Refiltering does not copy the original TPM table or rerun enrichment, sequence analysis, epigenetic analysis or classification. Changes to samples, annotation, PSI policy, window size or empirical estimator require a new core analysis. If the selection changes, rerun any downstream steps that depend on it.
-
-## Logs and recovery
-
-Core outputs include `input_qc.csv`, `parameters.json`, `sessionInfo.txt`, `stages.csv` and `report.html`. The report includes counts by comparison, tested and selected events, settings, QC and core figures. Keep `img/` beside the report. QC missing from an old RDS cannot be reconstructed automatically. Review sample names and paths before sharing.
-
-`stages.csv` records starts, completions, failures and interruptions in UTC. If only `started` appears, check whether the process is still running. `completed` means that the function returned; consult module status tables for enrichment outcomes. Separate calls outside `run_astk()` are not logged here. With a readable `result.rds`, [resume the required modules](#files). Failed directories are not automatically reused.
-
 <!-- plots Analysis Reading the plots -->
 # Reading the plots
 
-Core figures are saved in `result/imef1/img/`. These examples are from the 0.7.0 iMEF1 run with strict PSI. Check samples for outliers before interpreting the scale or direction of changes.
+In the previous chapter, 23 selected SE events had positive ΔPSI and 30 had negative ΔPSI. Open `result/imef1/img/` and check the eight samples in the PCA first. Then find these 53 events in the heatmap, bar plot and volcano plot. `core()` has already generated the figures.
 
 ## PCA and heatmap
 
@@ -449,6 +379,8 @@ The horizontal axis shows ΔPSI. Higher points have smaller P values. Empirical 
 ## What does UpSet count?
 
 For one comparison with significant results, `upset/` shows intersections of **genes** associated with significant events across types. For multiple comparisons, it shows intersections of significant **events** by type and direction. One gene may contribute several events.
+
+For PDF or high-resolution figures, [export plots from the saved result](#review-4). Next, compare [sequence features](#sequence) between high- and low-PSI events.
 
 <!-- sequence Analysis Sequence features -->
 # Sequence features
@@ -620,6 +552,99 @@ High PSI is the positive class. `mean_auc` weights each fold equally. `pooled_au
 A larger `auc_drop` suggests greater model reliance on a feature, not causality. Correlated features can substitute for one another. To measure the added value of epigenetic signals, compare sequence-only and combined models on identical events and folds.
 
 **SE comparison**: CTL had 11,084 events and KO had 11,202. We compared nine sequence features with 17 features including eight H3K4me3 signals, checking that each event retained the same label, gene and fold. Mean five-fold AUC for the CTL random forest changed from 0.7241 to 0.7291. Differences across the two conditions and three algorithms ranged from −0.0006 to +0.0086. These results do not establish a consistent benefit from adding epigenetic signals. See [all six comparisons](files/imef1-SE.csv).
+
+<!-- review Reference Check and refilter results -->
+# Check and refilter results
+
+If your counts differ from the example, check the inputs and settings first. To [change filters or export plots](#review-4), use the saved `result.rds` without repeating quantification.
+
+## Check the original version and settings
+
+Run this from the project root. Only load trusted RDS files. `packageVersion()` shows the installed version. `original$parameters` records the version and settings used for the analysis. You can also open `parameters.json` in the results directory.
+
+```r
+original <- readRDS("result/imef1/result.rds")
+packageVersion("astkR")
+original$parameters[c("version", "psi_policy", "empirical", "adjust_scope", "p_value", "abs_dpsi")]
+```
+
+## Why are some PSI values missing?
+
+Check [transcript matching](#samples-3) by sample in `input_qc.csv`, then inspect missing values by event type in `psi_qc.csv`. You can also use the object loaded above:
+
+```r
+original$input_qc[, c("sample", "missing", "match_rate")]
+head(original$psi_qc)
+```
+
+Under strict PSI, complete coverage with inclusion TPM of 0 and total TPM of 10 gives PSI 0. A zero total or a missing transcript gives NA. In `psi_qc.csv`, `measured_zero` counts observed zero inclusion with complete coverage and positive total abundance. `zero_total` counts complete events with zero total, `incomplete` counts missing transcript coverage, and `below_min_tpm` counts complete events with positive but insufficient abundance. `zero_as_zero` records zero totals reported as PSI 0 under the historical policy.
+
+All eight samples matched 77,663 of 78,095 event transcripts (99.45%). All 432 missing IDs were listed as `DuplicateRef` in the Salmon index file `duplicate_clusters.tsv`. Strict PSI excluded the 675 affected events from testing. Investigate coverage warnings against your own index. Do not fill missing values with zero or copy the retained transcript TPM to duplicate IDs.
+
+## Choose statistical settings
+
+If only the BH scope changes, [refilter the saved result](#review-4). Changing the empirical estimator requires a new core analysis. The example below changes only `empirical` to `finite` for all seven types. It keeps `r` and `out` intact. Run it from the project root with a new output directory.
+
+```r
+trial <- astkR::run_astk(
+  samples = "samples.csv", gtf = "reference/gencode.vM25.annotation.gtf.gz",
+  output_dir = "result/imef1_finite", event_type = "ALL",
+  psi_policy = "strict", empirical = "finite", adjust_scope = "gene",
+  p_value = 0.05, abs_dpsi = 0.1
+)
+nrow(trial$significant)
+```
+
+In the iMEF1 example the selected count changed from 173 to 38. Both runs used strict PSI and gene-level BH adjustment. To reproduce the historical compatibility settings, use `psi_policy = "astk", empirical = "astk", adjust_scope = "gene"`.
+
+| Option | Meaning |
+|---|---|
+| `empirical = "astk"` | Historical half-tail: half the fraction of absolute background differences strictly greater than the observed magnitude |
+| `empirical = "finite"` | Experimental: (count at least as large as the observed magnitude + 1) / (actual window size + 1), without halving |
+| `adjust_scope = "gene"` | BH adjustment within each gene and event type in a comparison |
+| `"event_type"` | BH across all tested events of one type in a comparison |
+| `"comparison"` | BH across all tested events of the selected types in a comparison |
+| `"none"` | No adjustment; `p_value` equals `p_raw` |
+
+If the observed absolute difference and both reference differences are 0.25, the historical estimate is 0 and the experimental estimate is 1. With `reference_n` of 2, the smallest experimental estimate is 1/3, so nothing passes a 0.05 cutoff. Reference differences can share replicates. A nonzero estimate does not establish a calibrated two-sided test, and BH does not guarantee experiment-wide FDR control here. Comparisons always remain separate. Untested rows do not enter adjustment.
+
+These selected event counts use all seven iMEF1 types, strict PSI, P < 0.05 and |ΔPSI| > 0.1. `run_imef1()` also accepts `empirical` and `adjust_scope`. Run the core once per estimator, then refilter each result as shown below. Choose the correction scope before analysis, not by the number of hits.
+
+| Estimator | Gene BH | Event type BH | Comparison BH | Unadjusted |
+|---|---:|---:|---:|---:|
+| astk | 173 | 4 | 4 | 587 |
+| finite | 38 | 0 | 0 | 142 |
+
+## Refilter events and export plots or reports
+
+**Change only the adjustment scope.** Recalculate BH within each event type using `p_raw` from all tested events in the main tutorial, keeping the original P and ΔPSI thresholds. In iMEF1 the selected count changed from 173 to 4. Set `output_dir` to save new tables, plots and a report, or omit it to return only the object.
+
+```r
+x <- astkR::refilter_astk("result/imef1/result.rds", adjust_scope = "event_type",
+                         output_dir = "result/review_by_type")
+nrow(x$significant)
+```
+
+**Export plots or a report only.** Each example below runs independently on the original result. To export refiltered results, replace `"result/imef1/result.rds"` with `x`. Choose a new directory for every export.
+
+```r
+astkR::plot_astk("result/imef1/result.rds", "result/review_pdf", format = "pdf", pointsize = 12)
+```
+
+```r
+html <- astkR::astk_report("result/imef1/result.rds", "result/original_report")
+browseURL(html)
+```
+
+The plots are saved in `result/review_pdf/img/`. Choose `png`, `pdf`, `svg` (requires Cairo) or `tiff`. Use `dpi = 300` for raster output.
+
+Refiltering does not copy the original TPM table or rerun enrichment, sequence analysis, epigenetic analysis or classification. Changes to samples, annotation, PSI policy, window size or empirical estimator require a new core analysis. If the selection changes, rerun any downstream steps that depend on it.
+
+## Logs and recovery
+
+Core outputs include `input_qc.csv`, `parameters.json`, `sessionInfo.txt`, `stages.csv` and `report.html`. The report includes counts by comparison, tested and selected events, settings, QC and core figures. Keep `img/` beside the report. QC missing from an old RDS cannot be reconstructed automatically. Review sample names and paths before sharing.
+
+`stages.csv` records starts, completions, failures and interruptions in UTC. If only `started` appears, check whether the process is still running. `completed` means that the function returned; consult module status tables for enrichment outcomes. Separate calls outside `run_astk()` are not logged here. With a readable `result.rds`, [resume the required modules](#files-4). Failed directories are not automatically reused.
 
 <!-- files Reference Downloads and results -->
 # Example files and results
