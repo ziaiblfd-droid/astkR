@@ -62,20 +62,6 @@
 </tr>
 </tbody></table></div>
 <p>The main tutorial uses stable release <strong>0.6.1</strong>. For transcript matching checks, alternative empirical estimates, adjustment scopes and replotting, see <a href="#review">the development version</a>. Historical figures do not show new runs of the development version.</p>
-<h2 id="intro-2">Understanding one event</h2>
-<p>In this skipped exon (SE) example, the two transcripts differ in whether they include the middle exon.</p>
-<div class="splice"><div><span>Include</span><b></b><i></i><b></b><i></i><b></b><output id="inc">75 TPM</output></div><div><span>Skip</span><b></b><i class="skip"></i><b></b><output id="exc">25 TPM</output></div><label>Simulated PSI <input type="range" aria-label="Simulated inclusion fraction" id="psi" value="75" min="0" max="100"><strong id="ratio">0.75</strong></label></div>
-
-<p>With a total abundance of 100 transcripts per million (TPM), 75 TPM for the inclusion form gives a PSI of 0.75. A real event can involve more than two transcripts. PSI measures inclusion in one sample; ΔPSI is the difference between the mean PSI values of two conditions.</p>
-<h2 id="intro-3">Questions you can explore</h2>
-<ol>
-<li><strong>Which events change?</strong> Calculate PSI, ΔPSI and empirical P values. Inspect selected events, heatmaps, PCA and volcano plots.</li>
-<li><strong>What features distinguish events?</strong> Compare splice site strength, GC content, length and epigenetic signals across PSI groups. Test for over-representation of functional terms among genes linked to significant events.</li>
-<li><strong>Can these features distinguish high and low PSI?</strong> Evaluate RF, SVM or KNN on genes excluded from training.</li>
-</ol>
-<blockquote>
-<p>astkR does not read FASTQ directly or discover splice sites outside the annotation. It does not include NEASE, GSEA, GO clustering, motif searches or ChromHMM.</p>
-</blockquote>
 
   <footer>
   <a class="next" href="#install">Installation<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>

@@ -19,22 +19,6 @@ astkR 的分析流程与功能设计参考了 [ASTK（Alternative Splicing ToolK
 
 主教程使用稳定版 **0.6.1**。如果需要预检转录本匹配率、切换经验估计、调整校正范围或从已有结果重绘，请看[开发版：质控与结果复用](#review)。历史图表不是开发版的新测试结果。
 
-## 先读懂一个事件
-
-同一个基因可以产生不同转录本。以下是一个外显子跳跃事件（SE）：两种转录本的区别是中间那段外显子是否被保留。
-
-<div class="splice"><div><span>包含</span><b></b><i></i><b></b><i></i><b></b><output id="inc">75 TPM</output></div><div><span>跳跃</span><b></b><i class="skip"></i><b></b><output id="exc">25 TPM</output></div><label>模拟 PSI <input type="range" aria-label="模拟包含比例" id="psi" value="75" min="0" max="100"><strong id="ratio">0.75</strong></label></div>
-
-把两种转录本的总丰度固定为 100 TPM，包含型占 75 TPM 时，PSI 就是 0.75。真实事件可能涉及更多转录本。PSI 描述一个样本的包含比例，ΔPSI 描述两个条件之间的平均比例差。
-
-## 能回答哪些问题
-
-1. **哪些事件改变了？** 从注释定义七类事件，计算 PSI、ΔPSI 和经验 P 值，输出显著事件表、热图、PCA、火山图等。
-2. **这些事件有何特点？** 比较高低 PSI 组的剪接位点强度、GC、长度和表观信号；对显著事件关联基因做过度代表分析。
-3. **特征能否区分高低 PSI？** 用 RF、SVM 或 KNN 在未参与训练的基因上评估分类表现。
-
-> astkR 不直接读取 FASTQ，不发现注释外的新剪接位点，也不包含 NEASE、GSEA、GO 聚类、Motif 搜索或 ChromHMM。
-
 <!-- install 入门指南 安装与自检 -->
 # 安装与自检
 

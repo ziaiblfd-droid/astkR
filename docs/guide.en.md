@@ -19,22 +19,6 @@ The workflow and features draw on [ASTK (Alternative Splicing ToolKit)](https://
 
 The main tutorial uses stable release **0.6.1**. For transcript matching checks, alternative empirical estimates, adjustment scopes and replotting, see [the development version](#review). Historical figures do not show new runs of the development version.
 
-## Understanding one event
-
-In this skipped exon (SE) example, the two transcripts differ in whether they include the middle exon.
-
-<div class="splice"><div><span>Include</span><b></b><i></i><b></b><i></i><b></b><output id="inc">75 TPM</output></div><div><span>Skip</span><b></b><i class="skip"></i><b></b><output id="exc">25 TPM</output></div><label>Simulated PSI <input type="range" aria-label="Simulated inclusion fraction" id="psi" value="75" min="0" max="100"><strong id="ratio">0.75</strong></label></div>
-
-With a total abundance of 100 transcripts per million (TPM), 75 TPM for the inclusion form gives a PSI of 0.75. A real event can involve more than two transcripts. PSI measures inclusion in one sample; ΔPSI is the difference between the mean PSI values of two conditions.
-
-## Questions you can explore
-
-1. **Which events change?** Calculate PSI, ΔPSI and empirical P values. Inspect selected events, heatmaps, PCA and volcano plots.
-2. **What features distinguish events?** Compare splice site strength, GC content, length and epigenetic signals across PSI groups. Test for over-representation of functional terms among genes linked to significant events.
-3. **Can these features distinguish high and low PSI?** Evaluate RF, SVM or KNN on genes excluded from training.
-
-> astkR does not read FASTQ directly or discover splice sites outside the annotation. It does not include NEASE, GSEA, GO clustering, motif searches or ChromHMM.
-
 <!-- install Getting_started Installation -->
 # Installation and self-test
 

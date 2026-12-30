@@ -77,19 +77,6 @@ pre code{background:transparent;padding:0;color:#213f54;font-size:14px}
 figure{margin:23px 0;text-align:center}
 figure img{max-width:100%;max-height:520px;cursor:zoom-in}
 figcaption{font-size:14px;color:var(--muted)}
-.splice{padding:22px 5%;border-block:1px solid var(--line);margin:22px 0;font-size:14px}
-.splice div,.splice label{display:flex;align-items:center;justify-content:space-between}
-.splice div+div{margin-top:14px}
-.splice span{width:15%}
-html:lang(en) .splice span{min-width:68px}
-.splice b{height:23px;width:13%;background:#3a809e;border-radius:2px}
-.splice b:nth-child(4){background:#d59338}
-.splice i{flex:1;border-top:2px solid #8b9da4}
-.splice .skip{border-top:2px dashed #8b9da4}
-.splice output{text-align:right;min-width:80px;font:14px Consolas,monospace}
-.splice label{margin-top:22px;gap:14px}
-.splice input{flex:1;min-width:0;accent-color:var(--accent)}
-.splice strong{font:600 18px Consolas,monospace;color:var(--accent)}
 footer{margin-top:42px;border-top:1px solid var(--line);padding-top:22px;justify-content:space-between;flex-wrap:wrap;font-size:15px;font-weight:600}
 .next{margin-left:auto}
 dialog{border:0;padding:0;max-width:94%;border-radius:8px}
@@ -123,7 +110,6 @@ small{display:block;font-size:13px;color:var(--muted);font-weight:400;overflow-w
  h1+p{font-size:16px}
  th,td{padding:9px;font-size:14px}
  .actions a{padding:8px 12px}
- .splice{padding-inline:0}
  footer{font-size:14px}
 }
 @media(max-width:420px){.version{display:none}}

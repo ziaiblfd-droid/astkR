@@ -149,10 +149,4 @@ for (const a of all('figure a')) a.onclick=e=>{
 }
 zoom.onclick=()=>zoom.close()
 finder.onclick=e=>{if(e.target===finder)finder.close()}
-$('#psi').oninput=e=>{
-  const v=Number(e.target.value)
-  $('#inc').textContent=v+' TPM'
-  $('#exc').textContent=(100-v)+' TPM'
-  $('#ratio').textContent=(v/100).toFixed(2)
-}
 route()
