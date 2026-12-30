@@ -4,17 +4,17 @@
 
 **astkR** 是一个用于可变剪接分析的 R 包。从 Salmon 转录本定量和匹配的 GTF 出发，可识别七类剪接事件、计算 PSI 和 ΔPSI、检验差异并绘图，还支持序列特征、功能富集、表观信号分析和机器学习分类。分析流程与功能设计参考了 [ASTK（Alternative Splicing ToolKit）](https://github.com/huang-sh/astk)。
 
-**[中文使用手册](https://ziaiblfd-droid.github.io/astkR/)** · **[English manual](https://ziaiblfd-droid.github.io/astkR/en.html)** · [安装包](https://github.com/ziaiblfd-droid/astkR/releases/tag/v0.6.1) · [iMEF1 教程](https://ziaiblfd-droid.github.io/astkR/#design) · [反馈问题](https://github.com/ziaiblfd-droid/astkR/issues)
+**[中文使用手册](https://ziaiblfd-droid.github.io/astkR/)** · **[English manual](https://ziaiblfd-droid.github.io/astkR/en.html)** · [安装包](https://github.com/ziaiblfd-droid/astkR/releases/tag/v0.7.0) · [iMEF1 教程](https://ziaiblfd-droid.github.io/astkR/#design) · [反馈问题](https://github.com/ziaiblfd-droid/astkR/issues)
 
 ## 安装与自检
 
-稳定版为 **0.6.1**，下方安装示例指向该版本。主分支 **0.6.1.9000** 是开发版，未以真实数据重新跑完整流程。见[开发版安装与示例](https://ziaiblfd-droid.github.io/astkR/#review)。
+稳定版 **0.7.0** 已包含[质控、统计选项与结果复用](https://ziaiblfd-droid.github.io/astkR/#review)。iMEF1 示例比较同一 KO 细胞系的 HOT+（KO）与 HOT−（CTL），每组 4 份 RNA 定量，各配一条同处理的 H3K4me3 轨道。CTL 不代表 WT。
 
 R ≥ 4.1。核心分析无需 Python、Conda 或原版 ASTK。外部 FASTQ 预处理与 R 包安装分开。
 
 ```r
 install.packages("jsonlite", repos = "https://cloud.r-project.org")
-url <- "https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz"
+url <- "https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz"
 pkg <- file.path(tempdir(), basename(url))
 download.file(url, pkg, mode = "wb")
 install.packages(pkg, repos = NULL, type = "source")
@@ -44,7 +44,7 @@ head(r$significant)
 
 参见 `help(package = "astkR")` 和[分模块安装说明](https://ziaiblfd-droid.github.io/astkR/#install)。不直接读取原始 FASTQ，不发现注释外新剪接位点，不含 NEASE、GSEA、Motif 或 ChromHMM。
 
-## 开发版新增功能
+## 0.7.0 新增功能
 
 `check_astk_inputs()` 检查所选事件的转录本匹配率。`run_astk()` 另输出输入质控、核心参数、运行日志和 HTML 报告。历史默认值不变；推荐显式指定 `psi_policy = "strict"`，避免把零总量误作实测零包含。
 

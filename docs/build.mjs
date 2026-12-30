@@ -52,7 +52,7 @@ writeFileSync(output, `<!doctype html>
 <link rel="icon" href="icons/dna.svg"><link rel="stylesheet" href="style.css"><script defer src="manual.js"></script></head>
 <body><header><div class="top">
 <button id="menu" title="${menu}" aria-label="${menu}" aria-expanded="false">${icon('menu')}</button>
-<a class="brand" href="#intro">${icon('dna')}astkR</a><span class="version">0.6.1</span>
+<a class="brand" href="#intro">${icon('dna')}astkR</a><span class="version">0.7.0</span>
 <span class="title">${t('中文使用手册','User manual')}</span>
 <button id="search" title="${search}" aria-label="${search}">${icon('search')}<span>${search}</span><kbd>/</kbd></button>
 <details id="language"><summary lang="en">Language ${icon('chevron-right')}</summary>

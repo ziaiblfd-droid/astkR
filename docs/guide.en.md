@@ -17,7 +17,7 @@ The workflow and features draw on [ASTK (Alternative Splicing ToolKit)](https://
 | A genome FASTA or BigWig tracks as well | Add [sequence](#sequence) or [epigenetic features](#epi) after the core analysis |
 | An astkR result.rds file | [Load the saved result](#events) and continue with the module you need |
 
-The main tutorial uses stable release **0.6.1**. For transcript matching checks, alternative empirical estimates, adjustment scopes and replotting, see [the development version](#review). Historical figures do not show new runs of the development version.
+This manual uses stable release **0.7.0**. Transcript matching, empirical estimators, adjustment scopes, refiltering, plotting and HTML reports are included. See [QC and result reuse](#review).
 
 <!-- install Getting_started Installation -->
 # Installation and self-test
@@ -31,7 +31,7 @@ Install 64-bit R from [CRAN](https://cran.r-project.org/). [RStudio Desktop](htt
 ```r
 options(repos = c(CRAN = "https://cloud.r-project.org"))
 install.packages("jsonlite")
-url <- "https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz"
+url <- "https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz"
 pkg <- file.path(tempdir(), basename(url))
 download.file(url, pkg, mode = "wb")
 install.packages(pkg, repos = NULL, type = "source")
@@ -39,9 +39,9 @@ library(astkR)
 packageVersion("astkR")
 ```
 
-Alternatively, [download astkR_0.6.1.tar.gz](https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz). Keep it compressed and avoid GitHub's automatically generated Source code archives. After installing jsonlite, run `install.packages(file.choose(), repos = NULL, type = "source")` and select the downloaded package. Restart R before updating an existing installation.
+Alternatively, [download astkR_0.7.0.tar.gz](https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz). Keep it compressed and avoid GitHub's automatically generated Source code archives. After installing jsonlite, run `install.packages(file.choose(), repos = NULL, type = "source")` and select the downloaded package. Restart R before updating an existing installation.
 
-The example script uses strict PSI with both the stable and [development versions](#review). If an older script reports a version mismatch, download the [tutorial files](#files) again.
+The tutorial requires astkR ≥ 0.7.0 and explicitly uses strict PSI. After upgrading, download the [tutorial files](#files) again and use a new output directory.
 
 ## Test with simulated data
 
@@ -95,7 +95,7 @@ RNA data come from [GSE165458](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?ac
 
 `ΔPSI = HOT+ − HOT−`. The contrast does not isolate a genotype effect independent of treatment. Each condition has one selected ChIP track, not one per RNA replicate. WT, Input, H3K4me1 and iMEF2 are excluded from this example.
 
-> Earlier validation matched CTL to WT and KO to KO, using HOT± as separate features. This tutorial matches cell line and treatment. Historical figures illustrate interpretation; a new run from FASTQ may give different statistics and AUC values.
+> Validation started from existing Salmon quantifications and BigWigs. Tracks are matched by treatment: no WT track for CTL and no combining HOT± as separate features in one model. All 18 FASTQ checksums matched the ENA manifest. Existing quantifications used Salmon 2.4.1 with trimmed reads and the original track script used 10 bp CPM bins. The FASTQ steps below were not rerun; preprocessing differences can change results.
 
 ## Set up the project directory
 
@@ -245,7 +245,7 @@ s <- preflight()
 s[, c("name","condition","cohort","path")]
 ```
 
-`source()` only loads settings and functions. The full check inspects eight samples, quantification headers, references, both BigWigs and required packages. Expect four ctrl samples labeled CTL and four case samples labeled KO, with zero in the other cells. Check reference versions, track units and design against the metadata yourself.
+`source()` only loads settings and functions. Preflight checks the eight RNA accession directories, replicate numbers, track filenames, quantification headers, references and packages. Expect four ctrl samples labeled CTL and four case samples labeled KO. For existing inputs use the tutorial SRR names or links. Verify contents and references independently of filenames.
 
 For core analysis only, use the check below instead. For uncompressed files, set `gtf <- "reference/gencode.vM25.annotation.gtf"` after `source()` and adjust the FASTA path similarly. Use forward slashes in Windows paths.
 
@@ -302,7 +302,7 @@ head(r$psi_qc)
 
 The example explicitly uses `strict`: zero total abundance or incomplete transcript coverage gives NA. The default `astk` policy treats negligible inclusion as zero for historical compatibility. Keep results from different policies separate. Inspect `incomplete`, `zero_total` and `missing_psi` in `psi_qc.csv`.
 
-Within each comparison and event type, the method uses PSI differences between replicates of the same condition as the background. The expression-matched window includes up to 1,001 differences by default. In 0.6.1, `p_raw` is half the fraction of absolute background differences strictly greater than the observed absolute difference. This is not a conventional two-sided test. A zero means that no larger difference appeared in the finite window, not that the error probability is zero.
+Within each comparison and event type, the method uses PSI differences between replicates of the same condition as the background. The expression-matched window includes up to 1,001 differences by default. With the default `empirical="astk"`, `p_raw` is half the fraction of absolute background differences strictly greater than the observed absolute difference. This is not a conventional two-sided test. A zero means that no larger difference appeared in the finite window, not that the error probability is zero.
 
 | Field | Interpretation |
 |---|---|
@@ -324,25 +324,30 @@ r$parameters
 subset(r$significant, event_type == "SE" & dpsi > 0)
 ```
 
-`result.rds` stores the core object, not every downstream result. Historical iMEF1 checks found 78,450 annotated, 51,846 tested and 173 significant events with strict PSI. The corresponding compatibility counts were 78,450, 52,024 and 172. These came from staged validation using existing quantifications, not a new run of this tutorial. Counts can differ with inputs, indices and parameters.
+`result.rds` stores the core object only. With existing iMEF1 quantifications, strict PSI, `empirical="astk"` and `adjust_scope="gene"`, version 0.7.0 found 78,450 annotated, 51,846 tested and 173 selected events. Recalculation from TPMs and transcript sets matched all 627,600 PSI positions including missing values, and all ΔPSI values. This checks arithmetic, not statistical calibration.
+
+| Type | Annotated | Tested | Selected ΔPSI > 0 | Selected ΔPSI < 0 |
+|---|---:|---:|---:|---:|
+| SE | 18,793 | 13,497 | 23 | 30 |
+| A5 | 8,421 | 6,045 | 18 | 5 |
+| A3 | 9,891 | 6,775 | 13 | 17 |
+| MX | 1,624 | 904 | 8 | 5 |
+| RI | 4,164 | 3,214 | 12 | 5 |
+| AF | 29,721 | 18,122 | 9 | 16 |
+| AL | 5,836 | 3,289 | 5 | 7 |
 
 <!-- review Analysis QC and result reuse -->
 # Quality control and result reuse
 
-This chapter requires **development version 0.6.1.9000**. It preserves the historical defaults of `run_astk()`. The tutorial explicitly selects strict PSI. The tasks below are independent. If you already have a `result.rds` file, you can go straight to filtering and plotting.
+All the functions below are included in **0.7.0**. `run_astk()` preserves its original defaults. The tutorial explicitly selects strict PSI. With an existing `result.rds`, go straight to filtering or plotting.
 
-## Install the development version separately
+## Verify the installation
 
-Restart R and run the following in a clean session. A separate library keeps your stable installation intact. In future development sessions, run the `.libPaths()` line first. The main branch changes over time, so record the commit or archive the source package for reproducibility.
+Follow the [installation instructions](#install), then check the active version and location in a fresh R session. Keep the package archive and settings for reproducibility.
 
 ```r
-options(repos = c(CRAN = "https://cloud.r-project.org"))
-install.packages(c("remotes", "jsonlite"))
-dir.create("~/astkR-dev", showWarnings = FALSE)
-.libPaths(c("~/astkR-dev", .libPaths()))
-remotes::install_github("ziaiblfd-droid/astkR", ref = "main",
-                        lib = .libPaths()[1], upgrade = "never")
-stopifnot(packageVersion("astkR") == "0.6.1.9000")
+find.package("astkR")
+stopifnot(packageVersion("astkR") == "0.7.0")
 ```
 
 ## Check transcript matching
@@ -359,9 +364,11 @@ qc[, c("sample", "transcripts", "total_tpm", "zero_tpm", "missing", "match_rate"
 
 Under strict PSI, complete coverage with inclusion TPM of 0 and total TPM of 10 gives PSI 0. A zero total or a missing transcript gives NA. In `psi_qc.csv`, `measured_zero` counts observed zero inclusion with complete coverage and positive total abundance. `zero_total` counts complete events with zero total, `incomplete` counts missing transcript coverage, and `below_min_tpm` counts complete events with positive but insufficient abundance. `zero_as_zero` records zero totals reported as PSI 0 under the historical policy.
 
+All eight samples matched 77,663 of 78,095 event transcripts (99.45%). All 432 missing IDs were listed as `DuplicateRef` in the Salmon index file `duplicate_clusters.tsv`. Strict PSI excluded the 675 affected events from testing. Investigate coverage warnings against your own index. Do not fill missing values with zero or copy the retained transcript TPM to duplicate IDs.
+
 ## Choose statistical settings
 
-This example tests SE only in a new directory. It illustrates the options, not a recommended study design or a direct comparison with the earlier historical counts.
+This example tests SE alone in a new directory. It changes both the estimator and adjustment scope, so differences from the seven-type analysis cannot be attributed to a single parameter.
 
 ```r
 source("imef1.R")
@@ -383,6 +390,13 @@ head(r$differential[, c("tested", "reference_n", "dpsi", "p_raw", "p_value")])
 
 If the observed absolute difference and both reference differences are 0.25, the historical estimate is 0 and the experimental estimate is 1. With `reference_n` of 2, the smallest experimental estimate is 1/3, so nothing passes a 0.05 cutoff. Reference differences can share replicates. A nonzero estimate does not establish a calibrated two-sided test, and BH does not guarantee experiment-wide FDR control here. Comparisons always remain separate. Untested rows do not enter adjustment.
 
+These selected event counts use all seven iMEF1 types, strict PSI, P < 0.05 and |ΔPSI| > 0.1. `run_imef1()` also accepts `empirical` and `adjust_scope`. Run the core once per estimator, then refilter each result as shown below. Choose the correction scope before analysis, not by the number of hits.
+
+| Estimator | Gene BH | Event type BH | Comparison BH | Unadjusted |
+|---|---:|---:|---:|---:|
+| astk | 173 | 4 | 4 | 587 |
+| finite | 38 | 0 | 0 | 142 |
+
 ## Refilter or redraw without recomputing PSI
 
 Use the main tutorial's saved core result or substitute your own path. Only open trusted RDS files. Refiltering starts from `p_raw` for all tested rows, not just the original significant list.
@@ -403,14 +417,14 @@ Refiltering does not copy the original TPM table or rerun enrichment, sequence a
 
 ## Logs and recovery
 
-The development version adds `input_qc.csv`, `parameters.json`, `sessionInfo.txt`, `stages.csv` and `report.html`. The report includes counts by comparison, tested and selected events, settings, QC and core figures. Keep `img/` beside the report. QC missing from an old RDS cannot be reconstructed automatically. Review sample names and paths before sharing.
+Core outputs include `input_qc.csv`, `parameters.json`, `sessionInfo.txt`, `stages.csv` and `report.html`. The report includes counts by comparison, tested and selected events, settings, QC and core figures. Keep `img/` beside the report. QC missing from an old RDS cannot be reconstructed automatically. Review sample names and paths before sharing.
 
 `stages.csv` records starts, completions, failures and interruptions in UTC. If only `started` appears, check whether the process is still running. `completed` means that the function returned; consult module status tables for enrichment outcomes. Separate calls outside `run_astk()` are not logged here. With a readable `result.rds`, [resume the required modules](#files). Failed directories are not automatically reused.
 
 <!-- plots Analysis Reading the plots -->
 # Reading the plots
 
-Core figures are saved in `result/imef1/img/`. These examples are from historical iMEF1 results with strict PSI. Check samples for outliers before interpreting the scale or direction of changes.
+Core figures are saved in `result/imef1/img/`. These examples are from the 0.7.0 iMEF1 run with strict PSI. Check samples for outliers before interpreting the scale or direction of changes.
 
 ## PCA and heatmap
 
@@ -418,15 +432,15 @@ Core figures are saved in `result/imef1/img/`. These examples are from historica
 
 `PCA/` uses all variable events with complete PSI, not just significant events. Check whether replicates cluster and whether any stand out. Flipping a principal axis preserves relative distances. Clustering alone cannot establish a treatment effect.
 
-![heatmap|SE heatmap: 53 event rows and eight sample columns in the historical strict analysis.](img/heatmap.png)
+![heatmap|SE heatmap: 53 event rows and eight sample columns with strict PSI.](img/heatmap.png)
 
 `heatmap/` includes only significant events with complete PSI. For multiple comparisons it uses the intersection of the significant lists. Check `counts.csv` and `SE_hm.csv` for counts and underlying values. Separation after selection by differential splicing is not independent validation.
 
 ## Bar and volcano plots
 
-![bar|The historical sig01 bar plot shows 23 positive and 30 negative SE events.](img/bar.png)
+![bar|The sig01 bar plot shows 23 positive and 30 negative SE events.](img/bar.png)
 
-`bar/` counts significant events, not unique genes. Negative ΔPSI means lower inclusion in KO under that event definition. `sig01/` contains the lists and PSI values. One historical SE had mean PSI of 0.583 in CTL and 0.757 in KO, a difference of about +0.174 with adjusted P around 0.034. It passed both thresholds.
+`bar/` counts significant events, not unique genes. Negative ΔPSI means lower inclusion in KO under that event definition. `sig01/` contains the lists and PSI values. The first SE in `significant.csv` had mean PSI of 0.583 in CTL and 0.757 in KO, a difference of about +0.174 with adjusted P around 0.034. It passed both thresholds.
 
 ![volcano|SE volcano plot: effect size and statistical evidence.](img/volcano.png)
 
@@ -450,7 +464,7 @@ subset(panels, panel == "CTL_SE")
 
 This calls `astkR::analyse_sequences(r, fasta, dest("Sequence_feature"), low_psi=.25, high_psi=.75)`. For each condition and event type, calculate the mean PSI only when all four replicates have values. High is ≥ 0.75 and low is ≤ 0.25. Intermediate events are excluded. These groups are not restricted to significant events. `sequence_summary.csv` records thresholds, missing values and scorable windows.
 
-To compare significant increases and decreases, use `mode="significant"` and a separate output path. With `psi_grouping="quantile"`, thresholds specify quantiles instead of fixed PSI values. Use the same grouping in the epigenetic analysis. The sequence figures below come from historical compatibility runs.
+To compare significant increases and decreases, use `mode="significant"` and a separate output path. With `psi_grouping="quantile"`, thresholds specify quantiles instead of fixed PSI values. Use the same grouping in the epigenetic analysis. With strict PSI the CTL SE panel included 5,913 high and 5,171 low events.
 
 ## Splice site strength and length
 
@@ -488,13 +502,17 @@ The script calls `functional_enrichment()` with species `mm`, database `GO` and 
 
 `enrich/Over_representation/` contains the overall results, `input_genes.csv`, `gene_mapping.csv` and `enrichment_summary.csv`. Check input and mapped gene counts and `status` first. `no_enriched_terms` means no terms passed filtering. For `no_test_result`, check annotation and gene set sizes. For errors, read `detail`. A failure is not a negative result.
 
-![go|Historical A5 GO BP results under compatibility settings. Check counts, ratios and adjusted values in the CSV.](img/go.png)
+With `clusterProfiler 4.18.4` and `org.Mm.eg.db 3.22.0`, 16, 264, 15 and 48 terms passed for A5, MX, RI and AL respectively. None passed for SE, A3 or AF. Annotation versions can change these results.
+
+![go|iMEF1 A5 GO BP results. Check counts, ratios and adjusted values in the CSV.](img/go.png)
 
 ## Compare length groups
 
 `enrich/ecmp/` groups events using the absolute coordinate difference between the first two alternative sites plus one. Genes are deduplicated and tested separately within each group. Default intervals of 1–51, 51–251 and 251–1001 bp include both endpoints and overlap at boundaries. Longer events still enter the overall analysis. With `length_scheme="disjoint"`, the intervals are 1–51, 52–250 and ≥251 bp. Genes can still occur in several groups.
 
-![length|Historical SE length groups. A term found in one group does not establish a significant difference between groups.](img/length.png)
+![length|iMEF1 SE length groups. A term found in one group does not establish a significant difference between groups.](img/length.png)
+
+For example, the 251–1001 bp SE group contained only `Mamdc2`. The installed database recognized this gene but had no BP annotation for it, yielding `no_test_result`. This differs from `no_enriched_terms` (tested, none passed) and `no_significant_genes` (no selected genes). `go_bp()` checks both status tables, warns about untestable inputs and stops on backend errors. Many related terms driven by a few genes are not independent evidence.
 
 ## Choose a background and databases
 
@@ -545,9 +563,9 @@ Look inside `Epigenetic/CTL/` and `Epigenetic/KO/`:
 | b150/H3K4me3 | One 150 bp bin on each side of every site for model input |
 | signal_summary.csv and METHODS.txt under each bin size | Event counts, missing bins, samples, thresholds and paths |
 
-Each bin uses the **maximum signal** over covered bases. No coverage gives NA. Negative-strand profiles are reversed into transcriptional orientation. The package applies no additional normalization. `b150` is not an average of the `b5` profile. The bin size must divide the combined flank width evenly.
+Each bin uses the **maximum covered signal**. Uncovered bins are NA and negative strands are reversed. There is no additional normalization. `b150` is not an average of `b5` profiles. Bin size must divide the total width. Sampling a 10 bp track in 5 bp bins, as in this validation, cannot increase the original resolution.
 
-![epi|Historical SE example for the KO HOT+ track. The top shows the mean profile and the bottom shows variation across events.](img/epi.png)
+![epi|SE events with the KO HOT+ track (SRR13521809). The top shows the mean profile and the bottom shows variation across events.](img/epi.png)
 
 Heatmap rows are sorted independently by row mean for each group and site. Adjacent panels may have different events at the same row. Color clipping affects display only. Check `missing_signal` and the raw matrices. Do not arbitrarily replace missing signal with zero. Group differences suggest associations, not a causal effect of H3K4me3 on splicing.
 
@@ -589,20 +607,24 @@ fit$summary
 
 ## Interpret model evaluation
 
+Two conditions, seven event types and three algorithms yielded [42 combined models](files/imef1-models.csv) with 210 test folds. No gene crossed folds within a model, and AUCs recalculated from held-out predictions matched the summary. Mean five-fold AUC for MX ranged from 0.465 to 0.495, close to chance. Successful execution does not guarantee reliable discrimination for every event type.
+
 `ML/model_summary.csv` summarizes conditions, event types and algorithms. Each model directory contains `summary.csv`, `metrics.csv`, `predictions.csv`, `tuning.csv` and `importance.csv`. Check gene counts per class and variation across folds first. Each class needs enough distinct genes for all outer and inner folds. If not, reduce the number of folds or stop modeling.
 
-![roc|Historical random forest ROC for CTL SE with strict PSI and the earlier track pairing. For illustration only.](img/roc.png)
+![roc|CTL SE random forest with sequence and the KO HOT− track (SRR13521810). Light lines represent individual folds and the dark line pools held-out predictions.](img/roc.png)
 
 High PSI is the positive class. `mean_auc` weights each fold equally. `pooled_auc` uses all out-of-fold predictions together. An AUC near 0.5 indicates nearly random ranking. For imbalanced classes, consider balanced accuracy as well. Model scores are not calibrated probabilities.
 
-![importance|Permutation importance with the earlier pairing: mean drop in held-out AUC after shuffling one column.](img/importance.png)
+![importance|Permutation importance for the same CTL SE model: mean drop in held-out AUC after shuffling one column.](img/importance.png)
 
-A larger `auc_drop` suggests greater model reliance on a feature, not causality. Correlated features can substitute for one another. To measure the added value of epigenetic signals, compare sequence-only and combined models on identical events and folds. Do not use historical models as direct controls.
+A larger `auc_drop` suggests greater model reliance on a feature, not causality. Correlated features can substitute for one another. To measure the added value of epigenetic signals, compare sequence-only and combined models on identical events and folds.
+
+**SE comparison**: CTL had 11,084 events and KO had 11,202. We compared nine sequence features with 17 features including eight H3K4me3 signals, checking that each event retained the same label, gene and fold. Mean five-fold AUC for the CTL random forest changed from 0.7241 to 0.7291. Differences across the two conditions and three algorithms ranged from −0.0006 to +0.0086. These results do not establish a consistent benefit from adding epigenetic signals. See [all six comparisons](files/imef1-SE.csv).
 
 <!-- files Reference Downloads and results -->
 # Example files and results
 
-<div class="actions"><a href="files/imef1.zip" download>Download iMEF1 files</a><a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz">Download R package</a></div>
+<div class="actions"><a href="files/imef1.zip" download>Download iMEF1 files</a><a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz">Download R package</a></div>
 
 ## File list
 
@@ -613,7 +635,9 @@ A larger `auc_drop` suggests greater model reliance on a feature, not causality.
 | [samples.csv](files/samples.csv) | Eight RNA samples with relative paths for R |
 | [imef1.R](files/imef1.R) | Preflight, core, sequence, GO, epigenetic and modeling functions |
 
-The archive contains only these four files, not sequencing data, reference genomes or R dependencies. The SHA-256 of the stable R package release asset is `56684e22d908010e5bcb0522560b54001046dba8cb302757b301b881563120bd`.
+The archive contains only these four files, not sequencing data, reference genomes or R dependencies. The SHA-256 of the stable R package release asset is `9b8b0bba2b1c4c71697ff5569a2d44ae6aaffb17b5cd4a5b93f43c1c17750f4d`.
+
+**0.7.0 validation tables** (separate downloads, not in the tutorial zip): [events and PSI checks](files/imef1-events.csv), [statistical settings](files/imef1-scopes.csv), [combined models](files/imef1-models.csv), [SE with matched folds](files/imef1-SE.csv). Check inputs and settings before comparing numbers. `R CMD check --no-manual` passed on Windows R 4.4.3 and Linux R 4.5.3 with optional packages allowed to be absent. The full iMEF1 analysis ran on Linux.
 
 ## Run the combined workflow
 
@@ -645,6 +669,7 @@ Paths below are relative to `out`. Plots, tables and result objects are stored h
 | Path | What to inspect |
 |---|---|
 | RESULTS.txt, samples.csv, sessionInfo.txt | Direction of differences, groups and R environment |
+| report.html, input_qc.csv, parameters.json, stages.csv | Core report, transcript coverage, settings and stage log |
 | events/, tpm/, psi/, psi_qc.csv | Event definitions, abundances, inclusion and missing values |
 | dpsi/, sig01/ | All tests and selected events by type; combined tables at the root |
 | img/ | Five core plot types and supporting tables |
@@ -681,7 +706,7 @@ Diagnose the failure and keep the original directory. If the core analysis finis
 
 ## Reporting and feedback
 
-Record the astkR version, GEO/SRR accessions, contrast, references, software and parameters, PSI policy, adjustment scope, track units, gene folds and random seed. Figures come from staged iMEF1 validation. The new tutorial has not been rerun end to end from FASTQ to final models. Do not report example numbers as your own results.
+Record the astkR version, GEO/SRR accessions, contrast, references, software and parameters, PSI policy, adjustment scope, track units, gene folds and random seed. Validation used existing quantifications and tracks, without FASTQ reprocessing. Do not report example numbers as your own results.
 
 ```r
 help(package = "astkR")

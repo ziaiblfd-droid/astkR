@@ -1,7 +1,7 @@
 Package: astkR
 Type: Package
 Title: Alternative Splicing Analysis in R
-Version: 0.6.1.9000
+Version: 0.7.0
 Authors@R: c(person("ASTK R", "Development Team", role = "aut"),
              person("ziaiblfd-droid", role = "cre",
                     email = "255518848+ziaiblfd-droid@users.noreply.github.com"),

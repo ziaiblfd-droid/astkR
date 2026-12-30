@@ -14,12 +14,17 @@ preflight <- function(sequence = TRUE, go = TRUE, epi = TRUE, methods = "RF") {
     missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
     if (length(missing)) stop("Install: ", paste(missing, collapse = ", "))
     if (epi) stopifnot(packageVersion("cpp11bigwig") >= "0.3.1")
-    stopifnot(as.character(packageVersion("astkR")) %in% c("0.6.1", "0.6.1.9000"))
+    if (packageVersion("astkR") < "0.7.0") stop("Install astkR >= 0.7.0 for this tutorial")
     s <- read.csv("samples.csv", colClasses = "character")
     stopifnot(nrow(s) == 8, all(s$group == "CTL_KO"), !anyDuplicated(s$name),
               !anyDuplicated(s$path), !anyDuplicated(s[c("condition","replicate")]),
               all(s$cohort == c(ctrl = "CTL", case = "KO")[s$condition]),
               all(s$replicate %in% 1:4), all(s$condition %in% c("ctrl","case")))
+    expected <- paste0("SRR", ifelse(s$condition == "ctrl", 13521686L, 13521682L) + as.integer(s$replicate))
+    if (!all(basename(dirname(s$path)) == expected)) stop("Check iMEF1 RNA accessions and replicates")
+    if (epi && (!setequal(names(tracks), c("CTL", "KO")) || length(tracks) != 2L ||
+        !all(basename(tracks[c("CTL", "KO")]) == c("SRR13521810.bw", "SRR13521809.bw"))))
+        stop("Use KO HOT- for CTL and KO HOT+ for KO (H3K4me3)")
     files <- c(s$path, gtf, if (sequence || length(methods)) fasta, if (epi) tracks)
     bad <- files[file.access(files, 4) != 0 | file.size(files) <= 0 | dir.exists(files)]
     if (length(bad)) stop("Missing/unreadable: ", paste(bad, collapse = ", "))
@@ -33,15 +38,9 @@ preflight <- function(sequence = TRUE, go = TRUE, epi = TRUE, methods = "RF") {
 
 core <- function(types = "ALL", empirical = "astk", adjust_scope = "gene") {
     if (file.exists(out)) stop("Choose a new out directory, or read result.rds")
-    args <- list(samples = "samples.csv", gtf = gtf, output_dir = out, event_type = types,
-                 psi_policy = "strict", p_value = .05, abs_dpsi = .1)
-    if (packageVersion("astkR") >= "0.6.1.9000") {
-        args$empirical <- empirical
-        args$adjust_scope <- adjust_scope
-    } else if (empirical != "astk" || adjust_scope != "gene") {
-        stop("These statistical options require astkR 0.6.1.9000")
-    }
-    r <- do.call(astkR::run_astk, args)
+    r <- astkR::run_astk(samples = "samples.csv", gtf = gtf, output_dir = out, event_type = types,
+                 psi_policy = "strict", p_value = .05, abs_dpsi = .1,
+                 empirical = empirical, adjust_scope = adjust_scope)
     writeLines(capture.output(sessionInfo()), dest("sessionInfo.txt"))
     print(table(r$differential$event_type, r$differential$tested))
     print(table(r$significant$event_type))
@@ -59,6 +58,11 @@ go_bp <- function(r) {
         organism = "mm", databases = "GO", ontology = "BP", background = "annotation",
         compare_dir = dest("enrich","ecmp"))
     print(z[c("event_type","terms","status")])
+    cmp <- read.csv(dest("enrich","ecmp","comparison_summary.csv"))
+    status <- c(z$status, cmp$status)
+    if (any(status == "error")) stop("GO failed; check both enrichment summary tables")
+    if (any(status %in% c("no_test_result","no_mapped_genes")))
+        warning("Some GO panels were not tested; check both enrichment summary tables")
     invisible(z)
 }
 
@@ -110,10 +114,11 @@ models <- function(r, methods = "RF", epi = TRUE, types = names(r$events)) {
     invisible(do.call(rbind,results))
 }
 
-run_imef1 <- function(types = "ALL", go = TRUE, epi = TRUE, methods = "RF", sequence = TRUE) {
+run_imef1 <- function(types = "ALL", go = TRUE, epi = TRUE, methods = "RF", sequence = TRUE,
+                      empirical = "astk", adjust_scope = "gene") {
     if (!sequence && length(methods)) stop("Models require sequence features")
     preflight(sequence, go, epi, methods)
-    r <- core(types)
+    r <- core(types, empirical, adjust_scope)
     if (sequence) sequences(r)
     if (go) go_bp(r)
     if (epi) profile_tracks(r)

@@ -17,7 +17,7 @@ astkR 的分析流程与功能设计参考了 [ASTK（Alternative Splicing ToolK
 | 另有基因组 FASTA 或 BigWig | 核心分析后加入[序列](#sequence)或[表观特征](#epi) |
 | 已有 astkR 的 result.rds | [读取已有结果](#events)，从所需模块继续 |
 
-主教程使用稳定版 **0.6.1**。如果需要预检转录本匹配率、切换经验估计、调整校正范围或从已有结果重绘，请看[开发版：质控与结果复用](#review)。历史图表不是开发版的新测试结果。
+本手册使用正式版 **0.7.0**。转录本匹配检查、经验估计选项、校正范围、结果重筛、重绘与 HTML 报告均已包含在内。详见[质控与结果复用](#review)。
 
 <!-- install 入门指南 安装与自检 -->
 # 安装与自检
@@ -31,7 +31,7 @@ astkR 的分析流程与功能设计参考了 [ASTK（Alternative Splicing ToolK
 ```r
 options(repos = c(CRAN = "https://cloud.r-project.org"))
 install.packages("jsonlite")
-url <- "https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz"
+url <- "https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz"
 pkg <- file.path(tempdir(), basename(url))
 download.file(url, pkg, mode = "wb")
 install.packages(pkg, repos = NULL, type = "source")
@@ -39,9 +39,9 @@ library(astkR)
 packageVersion("astkR")
 ```
 
-也可手动[下载 astkR_0.6.1.tar.gz](https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz)。不要解压或选择 GitHub 自动生成的 Source code。装好 jsonlite 后，运行 `install.packages(file.choose(), repos = NULL, type = "source")`，选择下载的文件。更新旧版前请重启 R。
+也可手动[下载 astkR_0.7.0.tar.gz](https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz)。不要解压或选择 GitHub 自动生成的 Source code。装好 jsonlite 后，运行 `install.packages(file.choose(), repos = NULL, type = "source")`，选择下载的文件。更新旧版前请重启 R。
 
-下文示例脚本兼容稳定版和[当前开发版](#review)，均显式使用严格 PSI。若旧脚本提示版本不符，请重新下载[教程文件](#files)。
+示例脚本需要 astkR ≥ 0.7.0，显式使用严格 PSI。升级后请重新下载[教程文件](#files)，并在新目录运行。
 
 ## 用模拟数据自检
 
@@ -95,7 +95,7 @@ RNA 来自 [GSE165458](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE165
 
 `ΔPSI = HOT+ − HOT−`。不能把差异简单归为排除了药物处理影响的纯基因型效应。两个 ChIP 是不同条件，每个条件只有一条所选轨道，并非四个 RNA 重复各配一个 ChIP。WT、Input、H3K4me1 和 iMEF2 均未纳入本例。
 
-> 历史验证曾按 CTL 配 WT、KO 配 KO，并把 HOT± 用作两个特征。这里改用同细胞系、同处理条件配对。文中历史图只示范读图，不代表本教程从 FASTQ 重跑会得到相同的统计量或 AUC。
+> 本次验证从已有的 Salmon 定量和 BigWig 开始。按处理条件匹配轨道，不再为 CTL 配 WT 或将 HOT± 同时输入一个模型。18 个原始 FASTQ 的 MD5 均与 ENA 清单一致。原有定量由 Salmon 2.4.1 使用修剪后的 reads 生成，原轨道生成脚本采用 CPM、10 bp 分箱。以下从 FASTQ 开始的示例未重新执行，预处理不同会改变具体数值。
 
 ## 建立项目目录
 
@@ -245,7 +245,7 @@ s <- preflight()
 s[, c("name","condition","cohort","path")]
 ```
 
-`source()` 只载入配置和函数，不运行分析。完整预检会检查 8 个样本、定量表头、参考路径、两个 BigWig 和所需包。应看到 `ctrl` 对 CTL 为 4、`case` 对 KO 为 4，另两格为 0。预检无法证明参考版本、轨道单位或实验设计正确，仍须按元数据核对。
+`source()` 只载入配置和函数。预检会核对 8 个 RNA 样本的 SRR 目录、重复编号和两条轨道的文件名，并检查定量表头、参考文件及依赖。应看到 `ctrl` 对 CTL 和 `case` 对 KO 各 4 个。沿用已有数据时请按本例的 SRR 命名放置文件或建立链接。文件名不能证明内容正确，仍要核对原始记录和参考版本。
 
 只做核心分析时，改用以下预检。若文件已解压，可在 `source()` 后设置 `gtf <- "reference/gencode.vM25.annotation.gtf"`，FASTA 同理。用正斜线书写 Windows 路径。
 
@@ -302,7 +302,7 @@ head(r$psi_qc)
 
 本例显式使用 `strict`：总丰度为零或转录本覆盖不全时 PSI 为 NA。默认 `astk` 用于历史兼容，会将极小的包含丰度按零处理。不要混合两套名单。`psi_qc.csv` 的 `incomplete`、`zero_total`、`missing_psi` 可帮助定位缺失原因。
 
-同一比较、同一事件类型内，以两组各自重复之间的 PSI 差建立背景，在表达量相近的窗口中估计经验 P 值。默认窗口最多 1001 条差值。0.6.1 沿用历史算法，`p_raw` 为背景绝对差严格大于观测绝对差的比例乘 0.5。它不是常规双侧检验。零值表示有限窗口内没有更大的差异，不是零错误概率。
+同一比较、同一事件类型内，以两组各自重复之间的 PSI 差建立背景，在表达量相近的窗口中估计经验 P 值。默认窗口最多 1001 条差值。默认 `empirical="astk"` 沿用历史算法，`p_raw` 为背景绝对差严格大于观测绝对差的比例乘 0.5。它不是常规双侧检验。零值表示有限窗口内没有更大的差异，不是零错误概率。
 
 | 字段 | 怎么读 |
 |---|---|
@@ -324,25 +324,30 @@ r$parameters
 subset(r$significant, event_type == "SE" & dpsi > 0)
 ```
 
-`result.rds` 保存核心对象，不包含之后所有模块。检查点：历史 iMEF1 严格口径有 78,450 个注释事件、51,846 个可检验、173 个显著；兼容口径分别为 78,450、52,024、172。源自已有定量的分阶段验证，非本教程重跑基准。不同输入、索引或参数不应强求计数一致。
+`result.rds` 只保存核心对象。0.7.0 在已有 iMEF1 定量上用严格 PSI、`empirical="astk"`、`adjust_scope="gene"` 得到 78,450 个注释事件、51,846 个可检验、173 个入选。按原始 TPM 和事件转录本名单重新计算，627,600 个 PSI 位置（含缺失）及全部 ΔPSI 与包输出一致。这是计算核对，不能证明统计模型已校准。
+
+| 类型 | 注释事件 | 可检验 | 入选且 ΔPSI > 0 | 入选且 ΔPSI < 0 |
+|---|---:|---:|---:|---:|
+| SE | 18,793 | 13,497 | 23 | 30 |
+| A5 | 8,421 | 6,045 | 18 | 5 |
+| A3 | 9,891 | 6,775 | 13 | 17 |
+| MX | 1,624 | 904 | 8 | 5 |
+| RI | 4,164 | 3,214 | 12 | 5 |
+| AF | 29,721 | 18,122 | 9 | 16 |
+| AL | 5,836 | 3,289 | 5 | 7 |
 
 <!-- review 分析流程 质控与结果复用 -->
 # 质控与结果复用
 
-本章仅适用于 **0.6.1.9000 开发版**。新版保留 `run_astk()` 的历史默认值；教程仍显式使用严格 PSI。以下操作相互独立，已有 `result.rds` 时可直接跳到重筛或重绘。
+以下功能均包含在 **0.7.0** 中。`run_astk()` 保留原有默认值，教程显式选择严格 PSI。已有 `result.rds` 时可直接跳到重筛或重绘。
 
-## 单独安装开发版
+## 核对安装版本
 
-重启 R，在空白会话里运行。单独建库可以保留原有的稳定版。以后每次使用开发版，先执行 `.libPaths()` 这一行。主分支会继续变化，复现实验时应另记提交号或保留源码包。
+按[安装说明](#install)装好后，在新的 R 会话中确认当前加载的版本和位置。复现本例请保留同一版本的安装包和参数记录。
 
 ```r
-options(repos = c(CRAN = "https://cloud.r-project.org"))
-install.packages(c("remotes", "jsonlite"))
-dir.create("~/astkR-dev", showWarnings = FALSE)
-.libPaths(c("~/astkR-dev", .libPaths()))
-remotes::install_github("ziaiblfd-droid/astkR", ref = "main",
-                        lib = .libPaths()[1], upgrade = "never")
-stopifnot(packageVersion("astkR") == "0.6.1.9000")
+find.package("astkR")
+stopifnot(packageVersion("astkR") == "0.7.0")
 ```
 
 ## 先看定量表是否匹配
@@ -359,9 +364,11 @@ qc[, c("sample", "transcripts", "total_tpm", "zero_tpm", "missing", "match_rate"
 
 严格模式下，如果包含型 TPM 为 0、事件总 TPM 为 10 且覆盖完整，PSI 是 0；总 TPM 为 0 或缺转录本时是 NA。查看 `psi_qc.csv`：`measured_zero` 是覆盖完整且总量为正的实测零包含数；`zero_total` 是完整但总量为零；`incomplete` 是转录本不全；`below_min_tpm` 统计覆盖完整、总量为正但低于门槛的事件。`zero_as_zero` 单独记录历史模式把零总量计为零的次数。
 
+本次 8 个样本均匹配 77,663 / 78,095 个事件相关转录本（99.45%）。未匹配的 432 个 ID 全部列在 Salmon 索引 `duplicate_clusters.tsv` 的 `DuplicateRef` 中。严格模式下，受影响的 675 个事件未参与检验。遇到覆盖警告时应先核查自己的索引，不能把缺失丰度补零或将保留转录本的 TPM 复制给重复 ID。
+
 ## 选定统计口径
 
-例如只测试 SE，换一个全新目录。此例用来展示开发版选项，不是论文预设，也不应与前章的历史显著数做直接比较。
+例如只测试 SE，并换一个全新目录。这里同时切换估计与校正范围，只用于演示，不能把与七类主流程的差异归因于单个参数。
 
 ```r
 source("imef1.R")
@@ -383,6 +390,13 @@ head(r$differential[, c("tested", "reference_n", "dpsi", "p_raw", "p_value")])
 
 例如观测绝对差是 0.25，窗口内两条差值也都是 0.25，历史估计为 0，实验估计为 1。`reference_n` 为 2 时，实验估计最小也只有 1/3，不能用 0.05 筛出事件。参考差值可能共享重复；非零估计不等于已经校准的双侧检验，BH 也不代表已证明控制全实验 FDR。所有口径均分开处理不同比较，未检验行不参加校正。
 
+下表为 iMEF1 七类事件合并运行的结果。固定严格 PSI、P < 0.05、|ΔPSI| > 0.1，所列数字为入选事件数。`run_imef1()` 也可传入 `empirical` 和 `adjust_scope`。两种估计需各运行一次，再按下一节的方法分别重筛。校正范围应在分析前确定，不能按入选数量倒选。
+
+| 经验估计 | 基因内 BH | 类型内 BH | 比较内 BH | 不校正 |
+|---|---:|---:|---:|---:|
+| astk | 173 | 4 | 4 | 587 |
+| finite | 38 | 0 | 0 | 142 |
+
 ## 只改筛选或重画图
 
 以下示例假设已有主教程的核心结果。只读取可信的 RDS 文件；改成你的实际路径。重筛从所有可检验行的 `p_raw` 开始，不只看原显著名单。
@@ -401,14 +415,14 @@ browseURL(html)
 
 ## 记录与恢复
 
-开发版核心目录新增 `input_qc.csv`、`parameters.json`、`sessionInfo.txt`、`stages.csv` 和 `report.html`。报告展示各比较的事件数、检验数、显著数、参数、质控与核心图；移动时保留相邻的 `img/`。旧 RDS 缺少的输入质控不会凭空补齐。分享前检查样本名和路径。
+核心目录包含 `input_qc.csv`、`parameters.json`、`sessionInfo.txt`、`stages.csv` 和 `report.html`。报告展示各比较的事件数、检验数、显著数、参数、质控与核心图；移动时保留相邻的 `img/`。旧 RDS 缺少的输入质控不会凭空补齐。分享前检查样本名和路径。
 
 `stages.csv` 按 UTC 记录调用内各步骤的开始、完成、失败或中断。若只看到 `started`，请确认进程是否仍在运行。`completed` 表示函数返回，富集是否有条目仍以模块状态表为准。脚本在 `run_astk()` 之外单独调用的模块不计入该日志。已有可读的 `result.rds` 时按[中断后继续](#files)补做所需模块；不自动续写失败目录。
 
 <!-- plots 分析流程 图表解读 -->
 # 图表解读
 
-核心图自动保存在 `result/imef1/img/`。下图来自 iMEF1 历史严格 PSI 结果。先看样本是否异常，再看显著事件的方向与规模。
+核心图自动保存在 `result/imef1/img/`。下图来自 iMEF1 的 0.7.0 严格 PSI 结果。先看样本是否异常，再看显著事件的方向与规模。
 
 ## PCA 与热图
 
@@ -416,15 +430,15 @@ browseURL(html)
 
 `PCA/` 使用 PSI 完整且有变化的事件，不限显著。先看同组重复是否聚在一起，有无明显离群。轴整体翻转不改变相对距离；不能单凭分群判断处理导致了差异。
 
-![heatmap|SE 热图：历史严格口径中共有 53 行事件、8 列样本。](img/heatmap.png)
+![heatmap|SE 热图：本次严格口径中共有 53 行事件、8 列样本。](img/heatmap.png)
 
 `heatmap/` 仅画显著且 PSI 完整的事件。多比较取各比较显著事件的交集。查看 `counts.csv` 与 `SE_hm.csv` 核实计数与原值。按差异筛选后再画出的分离不能当作独立验证。
 
 ## 柱状图与火山图
 
-![bar|sig01 柱状图：历史 SE 正向 23 个，负向 30 个。](img/bar.png)
+![bar|sig01 柱状图：SE 正向 23 个，负向 30 个。](img/bar.png)
 
-`bar/` 统计的是显著事件数，不是不同基因数。负向表示 KO 中该事件定义的包含比例更低。`sig01/` 提供对应名单及 PSI。比如历史一条 SE 的 CTL 为 0.583，KO 为 0.757，差值约 +0.174，校正 P 约 0.034，两个条件都通过。
+`bar/` 统计的是显著事件数，不是不同基因数。负向表示 KO 中该事件定义的包含比例更低。`sig01/` 提供对应名单及 PSI。例如 `significant.csv` 第一条 SE 的 CTL 为 0.583，KO 为 0.757，差值约 +0.174，校正 P 约 0.034，两个条件都通过。
 
 ![volcano|SE 火山图：同时查看变化幅度和统计证据。](img/volcano.png)
 
@@ -448,7 +462,7 @@ subset(panels, panel == "CTL_SE")
 
 对应 `astkR::analyse_sequences(r, fasta, dest("Sequence_feature"), low_psi=.25, high_psi=.75)`。每个条件、每类事件分别取四个重复均有值的平均 PSI，≥ 0.75 为 high，≤ 0.25 为 low，中间值不参与。这不是显著事件子集。`sequence_summary.csv` 记录阈值、缺失和可评分窗口数。
 
-若关注显著上升与下降，可另设输出路径并用 `mode="significant"`。若使用 `psi_grouping="quantile"`，阈值表示分位数而非固定 PSI；下游表观分析也要同步改。以下序列图来自历史兼容口径。
+若关注显著上升与下降，可另设输出路径并用 `mode="significant"`。若使用 `psi_grouping="quantile"`，阈值表示分位数而非固定 PSI；下游表观分析也要同步改。本次严格模式下，CTL 的 SE 中有 5,913 个 high 和 5,171 个 low。
 
 ## 位点强度与长度
 
@@ -486,13 +500,17 @@ read.csv(dest("enrich","ecmp","comparison_summary.csv"))
 
 `enrich/Over_representation/` 保存总体富集、`input_genes.csv`、`gene_mapping.csv` 和 `enrichment_summary.csv`。先看输入基因数、映射数和 `status`。`no_enriched_terms` 表示没有通过筛选的条目，`no_test_result` 需核查注释或基因集大小；报错查看 `detail`，不要把失败当成阴性结果。
 
-![go|历史兼容口径 A5 的 GO BP 示例。读图时结合 CSV 的基因数、比例和校正值。](img/go.png)
+本次用 `clusterProfiler 4.18.4` 和 `org.Mm.eg.db 3.22.0`。A5、MX、RI、AL 分别有 16、264、15、48 个条目通过；SE、A3、AF 未见通过条目。不同版本注释可能改变结果。
+
+![go|iMEF1 A5 的 GO BP 示例。读图时结合 CSV 的基因数、比例和校正值。](img/go.png)
 
 ## 长度分组比较
 
 `enrich/ecmp/` 按前两个可变位点的坐标差绝对值加 1 划分事件，再按组去重基因、分别富集。默认 1–51、51–251、251–1001 bp 两端都包含，边界重叠，超过 1001 bp 仍参与总体分析。`length_scheme="disjoint"` 可改为互斥的 1–51、52–250、≥251 bp，基因仍可能跨组。
 
-![length|历史 SE 长度比较。某一组有条目并不证明它与另一组有显著差异。](img/length.png)
+![length|iMEF1 SE 长度比较。某一组有条目并不证明它与另一组有显著差异。](img/length.png)
+
+例如，SE 的 251–1001 bp 组只有 `Mamdc2`。本次所用注释库可识别该基因，但没有对应的 BP 注释，后端返回 `no_test_result`。这不同于 `no_enriched_terms`（检验后无条目通过）和 `no_significant_genes`（没有入选基因）。`go_bp()` 会检查总体和长度组两份状态表：未能检验会提示，后端报错会停止。不要把小组中少数基因对应的大量相关条目当成相互独立的证据。
 
 ## 选择背景与数据库
 
@@ -543,9 +561,9 @@ head(signal)
 | b150/H3K4me3 | 所有位点各侧一个 150 bp 箱，用作模型输入 |
 | 各分箱下的 signal_summary.csv、METHODS.txt | 事件数、缺失箱数、样本、阈值和路径 |
 
-每个箱取有覆盖碱基的**最大信号**，无覆盖记 NA，负链按转录方向翻转。包不会再做归一化。`b150` 不是把 `b5` 的均值曲线取平均。箱宽必须整除两侧总宽度。
+每个箱取有覆盖碱基的**最大信号**，无覆盖记 NA，负链按转录方向翻转。包不会再做归一化。`b150` 不是把 `b5` 的均值曲线取平均。箱宽必须整除两侧总宽度。本次实测从 10 bp 轨道提取 5 bp 箱，不会提高原轨道的分辨率。
 
-![epi|历史 KO HOT+ 轨道的 SE 示例。上方看平均趋势，下方看事件间差异。](img/epi.png)
+![epi|KO HOT+ 轨道（SRR13521809）的 SE 示例。上方看平均趋势，下方看事件间差异。](img/epi.png)
 
 热图各组、各位点独立按行均值排序，相邻面板同一行不保证是同一事件。色阶截断只影响显示。核查 `missing_signal` 和原始矩阵，信号缺失不可随意填 0。组间差异仅提示关联，不证明 H3K4me3 导致剪接改变。
 
@@ -587,20 +605,24 @@ fit$summary
 
 ## 看懂评估结果
 
+本次 2 个条件 × 7 类事件 × 3 种算法共 [42 个联合模型](files/imef1-models.csv)，共 210 个测试折。核查折外预测时，同一基因没有跨折，重算的 AUC 与汇总表一致。MX 的五折平均 AUC 仅为 0.465–0.495，接近随机。流程正常完成不代表每类事件都能被可靠区分。
+
 `ML/model_summary.csv` 汇总各条件、类型和算法。每个模型目录有 `summary.csv`、`metrics.csv`、`predictions.csv`、`tuning.csv`、`importance.csv`。先看每类基因数与折间波动，再看分数。每类需有足够多的不同基因覆盖外层和内层各折，数量过少应减少折数或停止建模。
 
-![roc|历史严格口径 CTL SE 随机森林 ROC，使用旧轨道配对，仅示范读图。](img/roc.png)
+![roc|CTL 的 SE 随机森林，使用序列和 KO HOT− 轨道（SRR13521810）。浅线表示各折，深线表示合并的折外预测。](img/roc.png)
 
 正类为 high。`mean_auc` 是各折 AUC 等权平均，`pooled_auc` 是拼接折外预测后计算的 AUC。0.5 附近表示排序接近随机。类别不平衡时结合平衡准确率；模型分数不是校准概率。
 
-![importance|旧版配对下的置换重要性：打乱某列后折外 AUC 平均下降多少。](img/importance.png)
+![importance|同一 CTL SE 模型的置换重要性：打乱某列后折外 AUC 平均下降多少。](img/importance.png)
 
-`auc_drop` 较大说明模型更依赖该列，不代表有因果作用。相关特征可相互替代。要评估表观信息的增益，应对同一批事件使用相同折分比较仅序列与联合特征，不能直接拿历史模型作对照。
+`auc_drop` 较大说明模型更依赖该列，不代表有因果作用。相关特征可相互替代。要评估表观信息的增益，应对同一批事件使用相同折分比较仅序列与联合特征。
+
+**SE 对照**：CTL 有 11,084 个事件、KO 有 11,202 个事件。分别用 9 个序列特征和加入 8 个 H3K4me3 信号后的 17 个特征，核对每个事件的标签、基因和折号一致后比较五折平均 AUC。CTL 随机森林从 0.7241 变为 0.7291。两个条件、三种算法的变化为 −0.0006 至 +0.0086，不能据此认定加入表观特征一定有帮助。见[六组对照](files/imef1-SE.csv)。
 
 <!-- files 查阅与下载 示例下载与结果索引 -->
 # 示例下载与结果索引
 
-<div class="actions"><a href="files/imef1.zip" download>下载 iMEF1 教程文件</a><a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz">下载 R 包</a></div>
+<div class="actions"><a href="files/imef1.zip" download>下载 iMEF1 教程文件</a><a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.7.0/astkR_0.7.0.tar.gz">下载 R 包</a></div>
 
 ## 文件清单
 
@@ -611,7 +633,9 @@ fit$summary
 | [samples.csv](files/samples.csv) | R 读取的 8 个 RNA 样本，含相对路径 |
 | [imef1.R](files/imef1.R) | 预检、核心、序列、GO、表观和建模函数 |
 
-压缩包只含这四个文件，不含测序数据、参考基因组或 R 依赖。R 包发布资产的 SHA-256 为 `56684e22d908010e5bcb0522560b54001046dba8cb302757b301b881563120bd`。
+压缩包只含这四个文件，不含测序数据、参考基因组或 R 依赖。R 包发布资产的 SHA-256 为 `9b8b0bba2b1c4c71697ff5569a2d44ae6aaffb17b5cd4a5b93f43c1c17750f4d`。
+
+**0.7.0 实测汇总**（单独下载，不在教程压缩包内）：[七类事件与 PSI 核对](files/imef1-events.csv)、[统计口径对照](files/imef1-scopes.csv)、[联合模型](files/imef1-models.csv)、[SE 相同折分对照](files/imef1-SE.csv)。核对时请先确认输入与参数一致。Windows R 4.4.3 和 Linux R 4.5.3 均通过 `R CMD check --no-manual`，允许缺少可选包；iMEF1 全量分析在 Linux 运行。
 
 ## 一次运行
 
@@ -643,6 +667,7 @@ r <- run_imef1(types = "SE", sequence = FALSE, go = FALSE,
 | 路径 | 首先查看 |
 |---|---|
 | RESULTS.txt、samples.csv、sessionInfo.txt | 差值方向、分组、运行环境 |
+| report.html、input_qc.csv、parameters.json、stages.csv | 核心报告、输入匹配率、参数与步骤日志 |
 | events/、tpm/、psi/、psi_qc.csv | 事件构成、表达量、包含率与缺失 |
 | dpsi/、sig01/ | 分类型全量检验及显著名单；合并表在根目录 |
 | img/ | 五类核心图及支持表 |
@@ -679,7 +704,7 @@ r <- run_imef1(types = "SE", sequence = FALSE, go = FALSE,
 
 ## 记录与反馈
 
-报告中注明 astkR 版本、GEO/SRR、实验对照、参考版本、软件与参数、PSI 口径、校正范围、轨道单位、基因折分和随机种子。流程图来自分阶段 iMEF1 验证；新教程的原始 FASTQ 到最终模型未做全量复跑。请勿将示例数字当作自己的实验结果。
+报告中注明 astkR 版本、GEO/SRR、实验对照、参考版本、软件与参数、PSI 口径、校正范围、轨道单位、基因折分和随机种子。实测使用现有定量和轨道，不含 FASTQ 重处理。请勿将示例数字当作自己的实验结果。
 
 ```r
 help(package = "astkR")
