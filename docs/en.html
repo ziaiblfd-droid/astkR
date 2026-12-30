@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Introduction · astkR</title><meta name="description" content="Learn astkR with iMEF1 data: RNA-seq and ChIP-seq, differential splicing, sequence features, enrichment, epigenetic profiles and machine learning.">
+<link rel="alternate" hreflang="zh-CN" href="index.html"><link rel="alternate" hreflang="en" href="en.html">
+<link rel="icon" href="icons/dna.svg"><link rel="stylesheet" href="style.css"><script defer src="manual.js"></script></head>
+<body><header><div class="top">
+<button id="menu" title="Chapters" aria-label="Chapters" aria-expanded="false"><img class="icon" src="icons/menu.svg" alt=""></button>
+<a class="brand" href="#intro"><img class="icon" src="icons/dna.svg" alt="">astkR</a><span class="version">0.6.1</span>
+<span class="title">User manual</span>
+<button id="search" title="Search manual" aria-label="Search manual"><img class="icon" src="icons/search.svg" alt=""><span>Search manual</span><kbd>/</kbd></button>
+<details id="language"><summary lang="en">Language <img class="icon" src="icons/chevron-right.svg" alt=""></summary>
+<div><a lang="zh-CN" hreflang="zh-CN" href="index.html">中文</a><a lang="en" hreflang="en" href="en.html" aria-current="true">English</a></div></details>
+<a class="repo" href="https://github.com/ziaiblfd-droid/astkR" aria-label="GitHub"><img class="icon" src="icons/github.svg" alt=""><span>GitHub</span></a></div></header>
+<div class="layout"><nav aria-label="Chapters"><h3>Getting started</h3>
+  <a href="#intro"><span>01</span>Introduction</a>
+  <a href="#install"><span>02</span>Installation</a><h3>Data preparation</h3>
+  <a href="#design"><span>03</span>iMEF1 design</a>
+  <a href="#rna"><span>04</span>RNA-seq quantification</a>
+  <a href="#chip"><span>05</span>ChIP-seq tracks</a>
+  <a href="#samples"><span>06</span>Sample sheet and checks</a><h3>Analysis</h3>
+  <a href="#events"><span>07</span>Differential splicing</a>
+  <a href="#review"><span>08</span>QC and result reuse</a>
+  <a href="#plots"><span>09</span>Reading the plots</a>
+  <a href="#sequence"><span>10</span>Sequence features</a>
+  <a href="#go"><span>11</span>Functional enrichment</a>
+  <a href="#epi"><span>12</span>Epigenetic features</a>
+  <a href="#ml"><span>13</span>Machine learning</a><h3>Reference</h3>
+  <a href="#files"><span>14</span>Downloads and results</a>
+  <a href="#help"><span>15</span>FAQ and references</a></nav><main><section id="intro"><div class="crumb">Getting started<img class="icon" src="icons/chevron-right.svg" alt="">Introduction</div>
+  <h1>astkR user manual</h1>
+<p><strong>Alternative splicing (AS)</strong> allows a single gene to produce different mature RNA transcripts by splicing its precursor RNA in different ways. For example, one transcript may include an exon that another transcript skips.</p>
+<p><strong>astkR</strong> is an R package for alternative splicing analysis. It uses Salmon transcript abundances and a matching GTF annotation to identify seven event types, calculate percent spliced in (PSI) and differences between conditions (ΔPSI), test for differential splicing and plot the results. You can also analyze sequence features, functional enrichment and epigenetic signals, or use machine learning to distinguish high- from low-PSI events.</p>
+<p>The workflow and features draw on <a href="https://github.com/huang-sh/astk">ASTK (Alternative Splicing ToolKit)</a>. This manual walks through the analysis in R using mouse <strong>iMEF1</strong> data.</p>
+<h2 id="intro-1">Where to start</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What you have</th>
+<th>First step</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>No data yet</td>
+<td><a href="#install">Install astkR and run the built-in example</a></td>
+</tr>
+<tr>
+<td>RNA-seq and ChIP-seq FASTQ files</td>
+<td><a href="#design">Check the design and prepare references</a>, then <a href="#rna">quantify RNA</a> and <a href="#chip">generate signal tracks</a></td>
+</tr>
+<tr>
+<td>Transcript quant.sf files and matching GTF</td>
+<td><a href="#samples">Prepare the sample sheet</a> and run differential splicing analysis</td>
+</tr>
+<tr>
+<td>A genome FASTA or BigWig tracks as well</td>
+<td>Add <a href="#sequence">sequence</a> or <a href="#epi">epigenetic features</a> after the core analysis</td>
+</tr>
+<tr>
+<td>An astkR result.rds file</td>
+<td><a href="#events">Load the saved result</a> and continue with the module you need</td>
+</tr>
+</tbody></table></div>
+<p>The main tutorial uses stable release <strong>0.6.1</strong>. For transcript matching checks, alternative empirical estimates, adjustment scopes and replotting, see <a href="#review">the development version</a>. Historical figures do not show new runs of the development version.</p>
+<h2 id="intro-2">Understanding one event</h2>
+<p>In this skipped exon (SE) example, the two transcripts differ in whether they include the middle exon.</p>
+<div class="splice"><div><span>Include</span><b></b><i></i><b></b><i></i><b></b><output id="inc">75 TPM</output></div><div><span>Skip</span><b></b><i class="skip"></i><b></b><output id="exc">25 TPM</output></div><label>Simulated PSI <input type="range" aria-label="Simulated inclusion fraction" id="psi" value="75" min="0" max="100"><strong id="ratio">0.75</strong></label></div>
+
+<p>With a total abundance of 100 transcripts per million (TPM), 75 TPM for the inclusion form gives a PSI of 0.75. A real event can involve more than two transcripts. PSI measures inclusion in one sample; ΔPSI is the difference between the mean PSI values of two conditions.</p>
+<h2 id="intro-3">Questions you can explore</h2>
+<ol>
+<li><strong>Which events change?</strong> Calculate PSI, ΔPSI and empirical P values. Inspect selected events, heatmaps, PCA and volcano plots.</li>
+<li><strong>What features distinguish events?</strong> Compare splice site strength, GC content, length and epigenetic signals across PSI groups. Test for over-representation of functional terms among genes linked to significant events.</li>
+<li><strong>Can these features distinguish high and low PSI?</strong> Evaluate RF, SVM or KNN on genes excluded from training.</li>
+</ol>
+<blockquote>
+<p>astkR does not read FASTQ directly or discover splice sites outside the annotation. It does not include NEASE, GSEA, GO clustering, motif searches or ChromHMM.</p>
+</blockquote>
+
+  <footer>
+  <a class="next" href="#install">Installation<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="install"><div class="crumb">Getting started<img class="icon" src="icons/chevron-right.svg" alt="">Installation</div>
+  <h1>Installation and self-test</h1>
+<p>Start with the built-in example. It requires no sample downloads. Install optional modules only as needed. Run the following commands in the <strong>R console</strong>. The initial installation requires internet access.</p>
+<h2 id="install-1">Install R and astkR</h2>
+<p>Install 64-bit R from <a href="https://cran.r-project.org/">CRAN</a>. <a href="https://posit.co/download/rstudio-desktop/">RStudio Desktop</a> is optional. The package requires R 4.1 or later; optional packages may require a newer version. Core analysis does not require ASTK, Python or Conda.</p>
+<pre><code class="language-r">options(repos = c(CRAN = &quot;https://cloud.r-project.org&quot;))
+install.packages(&quot;jsonlite&quot;)
+url &lt;- &quot;https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz&quot;
+pkg &lt;- file.path(tempdir(), basename(url))
+download.file(url, pkg, mode = &quot;wb&quot;)
+install.packages(pkg, repos = NULL, type = &quot;source&quot;)
+library(astkR)
+packageVersion(&quot;astkR&quot;)
+</code></pre>
+<p>Alternatively, <a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz">download astkR_0.6.1.tar.gz</a>. Keep it compressed and avoid GitHub&#39;s automatically generated Source code archives. After installing jsonlite, run <code>install.packages(file.choose(), repos = NULL, type = &quot;source&quot;)</code> and select the downloaded package. Restart R before updating an existing installation.</p>
+<p>The example script uses strict PSI with both the stable and <a href="#review">development versions</a>. If an older script reports a version mismatch, download the <a href="#files">tutorial files</a> again.</p>
+<h2 id="install-2">Test with simulated data</h2>
+<pre><code class="language-r">library(astkR)
+source(system.file(&quot;examples&quot;, &quot;demo.R&quot;, package = &quot;astkR&quot;))
+</code></pre>
+<p>Expect one row with <code>mean_ctrl = 0.25</code>, <code>mean_case = 0.75</code> and <code>dpsi = 0.5</code>. This single artificial SE event checks the installation and the direction of the difference. It cannot establish significance.</p>
+<h2 id="install-3">Install optional dependencies</h2>
+<p>The sequence module needs no additional R packages. <code>data.table</code> can speed up file operations. For the full mouse example, run these commands in the same R environment:</p>
+<pre><code class="language-r">install.packages(c(&quot;data.table&quot;, &quot;BiocManager&quot;, &quot;randomForest&quot;, &quot;e1071&quot;, &quot;FNN&quot;),
+                 repos = &quot;https://cloud.r-project.org&quot;)
+# BigWig dependencies
+BiocManager::install(c(&quot;GenomicRanges&quot;,&quot;IRanges&quot;,&quot;S4Vectors&quot;),
+                     ask = FALSE, update = FALSE)
+install.packages(&quot;cpp11bigwig&quot;, repos = &quot;https://cloud.r-project.org&quot;)
+stopifnot(packageVersion(&quot;cpp11bigwig&quot;) &gt;= &quot;0.3.1&quot;)
+# Mouse GO
+BiocManager::install(c(&quot;AnnotationDbi&quot;,&quot;clusterProfiler&quot;,&quot;org.Mm.eg.db&quot;),
+                     ask = FALSE, update = FALSE)
+</code></pre>
+<p>Random forests use <code>randomForest</code>, SVM uses <code>e1071</code>, and KNN uses <code>FNN</code>. Install <code>org.Hs.eg.db</code> for human data and <code>ReactomePA</code> for Reactome with <code>BiocManager::install()</code>. KEGG queries require internet access.</p>
+<pre><code class="language-r">pkgs &lt;- c(&quot;astkR&quot;,&quot;jsonlite&quot;,&quot;cpp11bigwig&quot;,&quot;clusterProfiler&quot;,
+          &quot;org.Mm.eg.db&quot;,&quot;randomForest&quot;,&quot;e1071&quot;,&quot;FNN&quot;)
+vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)
+</code></pre>
+<p>Every required package should return <code>TRUE</code>. If binaries are unavailable, Windows may need <a href="https://cran.r-project.org/bin/windows/Rtools/">Rtools</a> matching your R version, and macOS may need command line developer tools. On Linux, install compilers and development libraries as indicated by the errors. Check version compatibility with <code>BiocManager::valid()</code> and the <a href="https://bioconductor.org/install/">Bioconductor installation guide</a>.</p>
+
+  <footer><a href="#intro"><img class="icon" src="icons/arrow-left.svg" alt="">Introduction</a>
+  <a class="next" href="#design">iMEF1 design<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="design"><div class="crumb">Data preparation<img class="icon" src="icons/chevron-right.svg" alt="">iMEF1 design</div>
+  <h1>The iMEF1 experiment</h1>
+<p>This example compares two treatment conditions in the same mouse cell line. Check the original sample titles before choosing display labels. Names containing KO or WT alone are not sufficient.</p>
+<h2 id="design-1">Identify the samples</h2>
+<p>RNA data come from <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE165458">GSE165458</a> (<a href="https://www.ebi.ac.uk/ena/browser/view/PRJNA694645">ENA study</a>) and ChIP data from <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE165460">GSE165460</a> (<a href="https://www.ebi.ac.uk/ena/browser/view/PRJNA694649">ENA study</a>). Both use only iMEF1 here. HOT denotes 4-hydroxytamoxifen treatment. Both sets of RNA titles contain KO. CTL denotes the untreated control, not a separate WT cell line.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Label</th>
+<th>Condition and role</th>
+<th>Paired-end RNA, replicates 1 to 4</th>
+<th>Single-end H3K4me3</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CTL</td>
+<td>KO HOT−, ctrl</td>
+<td>SRR13521687 to SRR13521690</td>
+<td>SRR13521810</td>
+</tr>
+<tr>
+<td>KO</td>
+<td>KO HOT+, case</td>
+<td>SRR13521683 to SRR13521686</td>
+<td>SRR13521809</td>
+</tr>
+</tbody></table></div>
+<p><code>ΔPSI = HOT+ − HOT−</code>. The contrast does not isolate a genotype effect independent of treatment. Each condition has one selected ChIP track, not one per RNA replicate. WT, Input, H3K4me1 and iMEF2 are excluded from this example.</p>
+<blockquote>
+<p>Earlier validation matched CTL to WT and KO to KO, using HOT± as separate features. This tutorial matches cell line and treatment. Historical figures illustrate interpretation; a new run from FASTQ may give different statistics and AUC values.</p>
+</blockquote>
+<h2 id="design-2">Set up the project directory</h2>
+<p>Extract the <a download href="files/imef1.zip">tutorial archive</a> into an empty directory such as <code>D:/imef1</code>, with <code>samples.csv</code>, <code>runs.csv</code>, <code>prepare.sh</code> and <code>imef1.R</code> at its root. If quantifications and tracks are ready, skip preprocessing and go to the <a href="#samples">sample sheet</a>.</p>
+<pre><code class="language-text">imef1/
+  samples.csv     runs.csv     prepare.sh     imef1.R
+  raw/            original .fastq.gz files
+  reference/      GTF, transcripts, genome and indices
+  qc/             read quality and alignment logs
+  salmon/quant/   one directory per RNA sample
+  bam/            sorted and indexed ChIP alignments
+  bigwig/         two H3K4me3 tracks
+  result/         astkR outputs
+</code></pre>
+<h2 id="design-3">Install preprocessing tools</h2>
+<p>Run commands from here through the ChIP chapter in a <strong>Linux or WSL2 Bash terminal</strong>, not in R. On Windows you can use Ubuntu via <a href="https://learn.microsoft.com/windows/wsl/install">WSL</a>. Follow the <a href="https://github.com/conda-forge/miniforge">Miniforge</a> instructions for your system and reopen the terminal. This Conda environment is for raw data preprocessing only. For large datasets, prefer a Linux filesystem or server.</p>
+<pre><code class="language-bash">cd /mnt/d/imef1   # WSL example; substitute your project path on Linux
+conda create -n imef-pre -c conda-forge -c bioconda --strict-channel-priority \
+  salmon=1.10.3 fastqc bowtie2 samtools deeptools curl -y
+conda activate imef-pre
+conda list --explicit &gt; preprocessing-versions.txt
+df -h .
+</code></pre>
+<h2 id="design-4">Download and verify the data</h2>
+<p>The ENA manifest <a download href="files/runs.csv">runs.csv</a> lists titles, read layouts, URLs, file sizes and MD5 checksums. The 18 compressed FASTQ files total about 53.5 GiB. Allow extra space for indices, BAM files, temporary files and results. The whole-genome decoy index can consume substantial memory. Place existing files in <code>raw/</code> using SRR names, e.g. <code>SRR13521683_1.fastq.gz</code>, <code>SRR13521683_2.fastq.gz</code> and <code>SRR13521809.fastq.gz</code>.</p>
+<pre><code class="language-bash">bash prepare.sh reference
+# Skip the download step if you already have the raw files.
+bash prepare.sh download
+bash prepare.sh verify
+bash prepare.sh qc
+</code></pre>
+<p><code>reference</code> downloads the GRCm38 genome, transcripts and annotation from <a href="https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M25/">GENCODE mouse M25</a>. For the original ENA files, <code>verify</code> should report OK on all 18 lines. Files converted from SRA or trimmed locally have different bytes, so verify them against your own source records. Inspect <code>qc/*_fastqc.html</code> for base quality, adapters, length and outliers. Investigate contamination before proceeding. Keep paired reads synchronized. The script does not trim reads automatically.</p>
+
+  <footer><a href="#install"><img class="icon" src="icons/arrow-left.svg" alt="">Installation</a>
+  <a class="next" href="#rna">RNA-seq quantification<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="rna"><div class="crumb">Data preparation<img class="icon" src="icons/chevron-right.svg" alt="">RNA-seq quantification</div>
+  <h1>RNA-seq quantification</h1>
+<p>Convert each RNA FASTQ pair to a <strong>transcript-level</strong> abundance table. If you already have matching Salmon <code>quant.sf</code> files, go to the <a href="#samples">sample sheet</a>.</p>
+<h2 id="rna-1">Build the index and quantify</h2>
+<p>Activate <code>imef-pre</code>, enter the directory containing <code>prepare.sh</code> and finish <a href="#design">downloading references</a>. Set the thread count to fit your machine.</p>
+<pre><code class="language-bash">THREADS=4 bash prepare.sh rna
+</code></pre>
+<p>The script extracts decoy names from genome FASTA headers and builds the index from transcripts followed by the genome. <code>--gencode</code> keeps IDs compatible with the GTF, <code>-l A</code> infers library type, and <code>-1/-2</code> specify the two mates of one library. The following shows the single-sample command. Skip it if the batch step has run.</p>
+<pre><code class="language-bash">salmon quant -i salmon/index -l A \
+  -1 raw/SRR13521687_1.fastq.gz -2 raw/SRR13521687_2.fastq.gz \
+  --validateMappings --seqBias --gcBias -p 4 \
+  -o salmon/quant/SRR13521687
+</code></pre>
+<h2 id="rna-2">Check all eight tables</h2>
+<pre><code class="language-bash">find salmon/quant -name quant.sf
+head -n 3 salmon/quant/SRR13521687/quant.sf
+grep percent_mapped salmon/quant/*/aux_info/meta_info.json
+</code></pre>
+<p>Expect eight <code>quant.sf</code> files with <code>Name</code> and <code>TPM</code> columns. Names typically look like versioned <code>ENSMUST…</code> IDs. Inspect mapping rates, inferred library types and outliers. Do not substitute gene counts, gene TPM or pooled replicates.</p>
+<blockquote>
+<p>The RNA titles mention spike-ins. This example estimates relative abundances against the mouse reference only, without absolute spike-in calibration. Indexing, bias correction and trimming affect results. Use a fresh output directory after changing versions or settings.</p>
+</blockquote>
+<h2 id="rna-3">Adapt to other inputs</h2>
+<p>For single-end RNA use <code>-r reads.fastq.gz</code> instead of <code>-1/-2</code> and update the sample sheet. For other datasets, use a consistent set of GTF, transcriptome, genome and tracks. Do not mask mismatches by stripping version suffixes. See the <a href="https://salmon.readthedocs.io/en/latest/salmon.html">Salmon documentation</a>.</p>
+
+  <footer><a href="#design"><img class="icon" src="icons/arrow-left.svg" alt="">iMEF1 design</a>
+  <a class="next" href="#chip">ChIP-seq tracks<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="chip"><div class="crumb">Data preparation<img class="icon" src="icons/chevron-right.svg" alt="">ChIP-seq tracks</div>
+  <h1>ChIP-seq signal tracks</h1>
+<p>Generate continuous genomic signals from two single-end H3K4me3 FASTQ files. Skip this chapter for RNA-only analysis. This example does not require peak calling. Peak BED files cannot substitute for BigWig tracks.</p>
+<h2 id="chip-1">Align reads and create BigWig files</h2>
+<pre><code class="language-bash">conda activate imef-pre
+THREADS=4 bash prepare.sh chip
+</code></pre>
+<p>The script decompresses GRCm38, builds a Bowtie 2 index and aligns single-end reads with <code>-U</code>. SAMtools keeps primary alignments with MAPQ ≥ 30, removes unmapped, secondary and supplementary records, then sorts by coordinate and indexes the BAM. Finally, deepTools <code>bamCoverage</code> generates CPM coverage in 5 bp bins. This single-track example illustrates the last step. Do not repeat it after batch processing.</p>
+<pre><code class="language-bash">bamCoverage -b bam/SRR13521810.bam -o bigwig/SRR13521810.bw \
+  --binSize 5 --normalizeUsing CPM -p 4
+</code></pre>
+<h2 id="chip-2">Inspect output and quality</h2>
+<pre><code class="language-bash">samtools quickcheck -v bam/*.bam
+samtools idxstats bam/SRR13521810.bam | head
+tail -n 5 qc/SRR13521810.align.log
+ls -lh bigwig/*.bw
+</code></pre>
+<p><code>quickcheck</code> is usually silent on success. Inspect overall alignment rates in both <code>qc/*.align.log</code> files and retained counts in <code>qc/*.filtered.txt</code>. Check chromosome names such as <code>chr1</code> against the GTF. Expect <code>SRR13521810.bw</code> for CTL and <code>SRR13521809.bw</code> for KO. View several loci at the same vertical scale in a genome browser to identify nearly empty tracks or unusual spikes.</p>
+<h2 id="chip-3">Interpret the signal</h2>
+<p>This is <strong>read coverage normalized for sequencing depth</strong>, not IP/Input fold enrichment. The example does not subtract Input, remove duplicates, filter blacklisted regions, extend fragments or apply spike-in correction. CPM cannot establish a global change in a modification. For research, assess library complexity, replication, background, fragment length and design before choosing normalization. One track per condition supports exploratory descriptions, not a replicated differential binding test.</p>
+<p>To use existing BigWigs, edit <code>tracks</code> in <code>imef1.R</code>. Check condition, cell line, species, assembly, chromosome naming, units and processing. See <a href="https://bowtie-bio.sourceforge.net/bowtie2/manual.shtml">Bowtie 2</a>, <a href="https://www.htslib.org/doc/samtools.html">SAMtools</a> and <a href="https://deeptools.readthedocs.io/en/latest/content/tools/bamCoverage.html">bamCoverage</a>.</p>
+
+  <footer><a href="#rna"><img class="icon" src="icons/arrow-left.svg" alt="">RNA-seq quantification</a>
+  <a class="next" href="#samples">Sample sheet and checks<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="samples"><div class="crumb">Data preparation<img class="icon" src="icons/chevron-right.svg" alt="">Sample sheet and checks</div>
+  <h1>Sample sheet and preflight checks</h1>
+<p>From here on, use R. If you preprocess on Linux and analyze on Windows, transfer the quantification tables, GTF, tutorial files and any required FASTA and BigWig files. Preserve the relative directory structure.</p>
+<h2 id="samples-1">Fill in the sample sheet</h2>
+<p>Place <a download href="files/samples.csv">samples.csv</a> and <a download href="files/imef1.R">imef1.R</a> in the project root. Each row represents a sample, not a FASTQ file. Both mates of a paired-end library contribute to one quantification table.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Example</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>group</td>
+<td>CTL_KO</td>
+<td>Comparison name shared by both conditions</td>
+</tr>
+<tr>
+<td>condition</td>
+<td>ctrl / case</td>
+<td>Statistical role; only these two lowercase values are accepted</td>
+</tr>
+<tr>
+<td>cohort</td>
+<td>CTL / KO</td>
+<td>Display label for legends and group filenames</td>
+</tr>
+<tr>
+<td>name</td>
+<td>CTL_iMEF1_rep1</td>
+<td>Unique sample name</td>
+</tr>
+<tr>
+<td>path</td>
+<td>salmon/quant/SRR13521687/quant.sf</td>
+<td>Relative to the CSV or an absolute path</td>
+</tr>
+<tr>
+<td>replicate</td>
+<td>1 to 4</td>
+<td>Unique positive integer within a condition, not a pairing variable</td>
+</tr>
+</tbody></table></div>
+<p>Use at least two independent biological replicates per condition. Technical replicates are not independent samples. This script checks for four samples per condition. For other designs, call <code>run_astk()</code> directly. It does not fit batch, paired or covariate models.</p>
+<h2 id="samples-2">Set the directory and check inputs</h2>
+<pre><code class="language-r">setwd(&quot;D:/imef1&quot;)  # Replace with your project root
+getwd()
+list.files()
+source(&quot;imef1.R&quot;)
+s &lt;- preflight()
+s[, c(&quot;name&quot;,&quot;condition&quot;,&quot;cohort&quot;,&quot;path&quot;)]
+</code></pre>
+<p><code>source()</code> only loads settings and functions. The full check inspects eight samples, quantification headers, references, both BigWigs and required packages. Expect four ctrl samples labeled CTL and four case samples labeled KO, with zero in the other cells. Check reference versions, track units and design against the metadata yourself.</p>
+<p>For core analysis only, use the check below instead. For uncompressed files, set <code>gtf &lt;- &quot;reference/gencode.vM25.annotation.gtf&quot;</code> after <code>source()</code> and adjust the FASTA path similarly. Use forward slashes in Windows paths.</p>
+<pre><code class="language-r">preflight(sequence = FALSE, go = FALSE, epi = FALSE, methods = character())
+</code></pre>
+<h2 id="samples-3">Choose how to run</h2>
+<p>For a first run, follow the next chapters step by step. Later you can use the <a href="#files">combined workflow</a>. Do not run both in the same directory. To repeat an analysis, set a new path such as <code>out &lt;- &quot;result/imef1_trial2&quot;</code> <strong>after</strong> <code>source()</code>. Do not create the final directory yourself.</p>
+
+  <footer><a href="#chip"><img class="icon" src="icons/arrow-left.svg" alt="">ChIP-seq tracks</a>
+  <a class="next" href="#events">Differential splicing<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="events"><div class="crumb">Analysis<img class="icon" src="icons/chevron-right.svg" alt="">Differential splicing</div>
+  <h1>Events and differential splicing</h1>
+<p>Use the sample sheet, eight <code>quant.sf</code> files and the GTF. Only core dependencies are required; no genome FASTA or ChIP data are needed. Continue in the session where you ran <code>source(&quot;imef1.R&quot;)</code>.</p>
+<h2 id="events-1">Run the core analysis</h2>
+<pre><code class="language-r">r &lt;- core()
+head(r$significant)
+table(r$differential$event_type, r$differential$tested)
+</code></pre>
+<p><code>core()</code> is a tutorial helper. The equivalent public interface is shown below for your own scripts. <strong>Run only one of these blocks.</strong></p>
+<pre><code class="language-r">r &lt;- astkR::run_astk(
+  samples = &quot;samples.csv&quot;, gtf = &quot;reference/gencode.vM25.annotation.gtf.gz&quot;,
+  output_dir = &quot;result/imef1&quot;, event_type = &quot;ALL&quot;,
+  psi_policy = &quot;strict&quot;, p_value = 0.05, abs_dpsi = 0.1
+)
+</code></pre>
+<h2 id="events-2">Seven event types</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Name</th>
+<th>What varies</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SE</td>
+<td>Skipped exon</td>
+<td>Inclusion of an internal exon</td>
+</tr>
+<tr>
+<td>A5 / A3</td>
+<td>Alternative 5′ / 3′ splice site</td>
+<td>Donor or acceptor choice</td>
+</tr>
+<tr>
+<td>MX</td>
+<td>Mutually exclusive exons</td>
+<td>Which of two exons is used</td>
+</tr>
+<tr>
+<td>RI</td>
+<td>Retained intron</td>
+<td>Whether an intron is retained</td>
+</tr>
+<tr>
+<td>AF / AL</td>
+<td>Alternative first / last exon</td>
+<td>Transcript start or end exon</td>
+</tr>
+</tbody></table></div>
+<p><code>events/</code> lists event definitions and transcripts, <code>tpm/</code> stores abundances, and <code>psi/</code> stores sample PSI values. The numerator is the sum of TPM for <code>alternative_transcripts</code>, and the denominator is the sum for <code>total_transcripts</code>. For non-SE events, interpret a positive change according to the event definition. It does not always mean more exon inclusion.</p>
+<pre><code class="language-r">head(r$events$SE, 2)
+head(r$psi$CTL_KO$SE, 3)
+head(r$psi_qc)
+</code></pre>
+<h2 id="events-3">Statistical settings and thresholds</h2>
+<p>The example explicitly uses <code>strict</code>: zero total abundance or incomplete transcript coverage gives NA. The default <code>astk</code> policy treats negligible inclusion as zero for historical compatibility. Keep results from different policies separate. Inspect <code>incomplete</code>, <code>zero_total</code> and <code>missing_psi</code> in <code>psi_qc.csv</code>.</p>
+<p>Within each comparison and event type, the method uses PSI differences between replicates of the same condition as the background. The expression-matched window includes up to 1,001 differences by default. In 0.6.1, <code>p_raw</code> is half the fraction of absolute background differences strictly greater than the observed absolute difference. This is not a conventional two-sided test. A zero means that no larger difference appeared in the finite window, not that the error probability is zero.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>tested</td>
+<td>Requires complete replicate PSI and eligible abundance. Untested is distinct from nonsignificant.</td>
+</tr>
+<tr>
+<td>mean_ctrl, mean_case</td>
+<td>Mean PSI in CTL and KO, respectively</td>
+</tr>
+<tr>
+<td>dpsi</td>
+<td>mean_case minus mean_ctrl; 0.10 is ten percentage points</td>
+</tr>
+<tr>
+<td>p_raw, p_value</td>
+<td>Raw empirical estimate and BH-adjusted value within each gene, comparison and event type</td>
+</tr>
+<tr>
+<td>significant.csv</td>
+<td>Tested events with p_value &lt; 0.05 and absolute ΔPSI &gt; 0.1</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><code>p_value</code> is not an experiment-wide FDR. Raising <code>min_tpm</code> above its default of 0 affects PSI availability and testing eligibility. <code>abs_dpsi = 0</code> disables the effect filter. Choose thresholds before inspecting results.</p>
+</blockquote>
+<h2 id="events-4">Load a saved result</h2>
+<pre><code class="language-r">source(&quot;imef1.R&quot;)
+# Reset out here if you used a nondefault directory
+r &lt;- readRDS(dest(&quot;result.rds&quot;))
+r$parameters
+subset(r$significant, event_type == &quot;SE&quot; &amp; dpsi &gt; 0)
+</code></pre>
+<p><code>result.rds</code> stores the core object, not every downstream result. Historical iMEF1 checks found 78,450 annotated, 51,846 tested and 173 significant events with strict PSI. The corresponding compatibility counts were 78,450, 52,024 and 172. These came from staged validation using existing quantifications, not a new run of this tutorial. Counts can differ with inputs, indices and parameters.</p>
+
+  <footer><a href="#samples"><img class="icon" src="icons/arrow-left.svg" alt="">Sample sheet and checks</a>
+  <a class="next" href="#review">QC and result reuse<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="review"><div class="crumb">Analysis<img class="icon" src="icons/chevron-right.svg" alt="">QC and result reuse</div>
+  <h1>Quality control and result reuse</h1>
+<p>This chapter requires <strong>development version 0.6.1.9000</strong>. It preserves the historical defaults of <code>run_astk()</code>. The tutorial explicitly selects strict PSI. The tasks below are independent. If you already have a <code>result.rds</code> file, you can go straight to filtering and plotting.</p>
+<h2 id="review-1">Install the development version separately</h2>
+<p>Restart R and run the following in a clean session. A separate library keeps your stable installation intact. In future development sessions, run the <code>.libPaths()</code> line first. The main branch changes over time, so record the commit or archive the source package for reproducibility.</p>
+<pre><code class="language-r">options(repos = c(CRAN = &quot;https://cloud.r-project.org&quot;))
+install.packages(c(&quot;remotes&quot;, &quot;jsonlite&quot;))
+dir.create(&quot;~/astkR-dev&quot;, showWarnings = FALSE)
+.libPaths(c(&quot;~/astkR-dev&quot;, .libPaths()))
+remotes::install_github(&quot;ziaiblfd-droid/astkR&quot;, ref = &quot;main&quot;,
+                        lib = .libPaths()[1], upgrade = &quot;never&quot;)
+stopifnot(packageVersion(&quot;astkR&quot;) == &quot;0.6.1.9000&quot;)
+</code></pre>
+<h2 id="review-2">Check transcript matching</h2>
+<p>Run this in the example project root. The check reads the entire GTF and quantifications and generates event definitions without computing PSI or creating a results directory. The core analysis performs the same checks automatically, so you do not need to run them twice.</p>
+<pre><code class="language-r">source(&quot;imef1.R&quot;)
+qc &lt;- astkR::check_astk_inputs(&quot;samples.csv&quot;, gtf)
+qc[, c(&quot;sample&quot;, &quot;transcripts&quot;, &quot;total_tpm&quot;, &quot;zero_tpm&quot;, &quot;missing&quot;, &quot;match_rate&quot;)]
+</code></pre>
+<p><code>match_rate</code> is the fraction of distinct transcripts from the selected events whose IDs occur in that sample. It is <strong>not a read mapping rate</strong>. It is NA if there are no events. No matching IDs stops analysis. Partial matches or all-zero TPM generate warnings. Check annotation versions, ID suffixes and the quantification index. Do not strip version numbers to force a match. Even a high match rate cannot verify the assembly.</p>
+<p>Under strict PSI, complete coverage with inclusion TPM of 0 and total TPM of 10 gives PSI 0. A zero total or a missing transcript gives NA. In <code>psi_qc.csv</code>, <code>measured_zero</code> counts observed zero inclusion with complete coverage and positive total abundance. <code>zero_total</code> counts complete events with zero total, <code>incomplete</code> counts missing transcript coverage, and <code>below_min_tpm</code> counts complete events with positive but insufficient abundance. <code>zero_as_zero</code> records zero totals reported as PSI 0 under the historical policy.</p>
+<h2 id="review-3">Choose statistical settings</h2>
+<p>This example tests SE only in a new directory. It illustrates the options, not a recommended study design or a direct comparison with the earlier historical counts.</p>
+<pre><code class="language-r">source(&quot;imef1.R&quot;)
+out &lt;- &quot;result/imef1_SE_trial&quot;
+r &lt;- core(types = &quot;SE&quot;, empirical = &quot;finite&quot;, adjust_scope = &quot;comparison&quot;)
+head(r$differential[, c(&quot;tested&quot;, &quot;reference_n&quot;, &quot;dpsi&quot;, &quot;p_raw&quot;, &quot;p_value&quot;)])
+</code></pre>
+<p><code>core()</code> sets <code>psi_policy = &quot;strict&quot;</code>. Pass all three settings directly to <code>run_astk()</code> for your own data. To reproduce the historical compatibility settings, use <code>psi_policy = &quot;astk&quot;, empirical = &quot;astk&quot;, adjust_scope = &quot;gene&quot;</code>. Historical strict PSI runs changed only the first setting.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>empirical = &quot;astk&quot;</code></td>
+<td>Historical half-tail: half the fraction of absolute background differences strictly greater than the observed magnitude</td>
+</tr>
+<tr>
+<td><code>empirical = &quot;finite&quot;</code></td>
+<td>Experimental: (count at least as large as the observed magnitude + 1) / (actual window size + 1), without halving</td>
+</tr>
+<tr>
+<td><code>adjust_scope = &quot;gene&quot;</code></td>
+<td>BH adjustment within each gene and event type in a comparison</td>
+</tr>
+<tr>
+<td><code>&quot;event_type&quot;</code></td>
+<td>BH across all tested events of one type in a comparison</td>
+</tr>
+<tr>
+<td><code>&quot;comparison&quot;</code></td>
+<td>BH across all tested events of the selected types in a comparison</td>
+</tr>
+<tr>
+<td><code>&quot;none&quot;</code></td>
+<td>No adjustment; <code>p_value</code> equals <code>p_raw</code></td>
+</tr>
+</tbody></table></div>
+<p>If the observed absolute difference and both reference differences are 0.25, the historical estimate is 0 and the experimental estimate is 1. With <code>reference_n</code> of 2, the smallest experimental estimate is 1/3, so nothing passes a 0.05 cutoff. Reference differences can share replicates. A nonzero estimate does not establish a calibrated two-sided test, and BH does not guarantee experiment-wide FDR control here. Comparisons always remain separate. Untested rows do not enter adjustment.</p>
+<h2 id="review-4">Refilter or redraw without recomputing PSI</h2>
+<p>Use the main tutorial&#39;s saved core result or substitute your own path. Only open trusted RDS files. Refiltering starts from <code>p_raw</code> for all tested rows, not just the original significant list.</p>
+<pre><code class="language-r">saved &lt;- &quot;result/imef1/result.rds&quot;
+x &lt;- astkR::refilter_astk(saved, p_value = 0.05, abs_dpsi = 0,
+                          adjust_scope = &quot;event_type&quot;,
+                          output_dir = &quot;result/review_by_type&quot;)
+astkR::plot_astk(x, &quot;result/review_pdf&quot;, format = &quot;pdf&quot;, pointsize = 12)
+html &lt;- astkR::astk_report(saved, &quot;result/original_report&quot;)
+browseURL(html)
+</code></pre>
+<p>The first step disables the effect filter and writes new tables, plots and a report. Omit <code>output_dir</code> to return only the object. The second exports the refiltered core plots in <code>png</code>, <code>pdf</code>, <code>svg</code> (requires Cairo) or <code>tiff</code> format. Use <code>dpi = 300</code> for raster output. The third generates a separate report from the original result. All three directories must be new.</p>
+<p>Refiltering does not copy the original TPM table or rerun enrichment, sequence analysis, epigenetic analysis or classification. Changes to samples, annotation, PSI policy, window size or empirical estimator require a new core analysis. If the selection changes, rerun any downstream steps that depend on it.</p>
+<h2 id="review-5">Logs and recovery</h2>
+<p>The development version adds <code>input_qc.csv</code>, <code>parameters.json</code>, <code>sessionInfo.txt</code>, <code>stages.csv</code> and <code>report.html</code>. The report includes counts by comparison, tested and selected events, settings, QC and core figures. Keep <code>img/</code> beside the report. QC missing from an old RDS cannot be reconstructed automatically. Review sample names and paths before sharing.</p>
+<p><code>stages.csv</code> records starts, completions, failures and interruptions in UTC. If only <code>started</code> appears, check whether the process is still running. <code>completed</code> means that the function returned; consult module status tables for enrichment outcomes. Separate calls outside <code>run_astk()</code> are not logged here. With a readable <code>result.rds</code>, <a href="#files">resume the required modules</a>. Failed directories are not automatically reused.</p>
+
+  <footer><a href="#events"><img class="icon" src="icons/arrow-left.svg" alt="">Differential splicing</a>
+  <a class="next" href="#plots">Reading the plots<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="plots"><div class="crumb">Analysis<img class="icon" src="icons/chevron-right.svg" alt="">Reading the plots</div>
+  <h1>Reading the plots</h1>
+<p>Core figures are saved in <code>result/imef1/img/</code>. These examples are from historical iMEF1 results with strict PSI. Check samples for outliers before interpreting the scale or direction of changes.</p>
+<h2 id="plots-1">PCA and heatmap</h2>
+<figure><a href="img/pca.png" title="Enlarge figure"><img loading="lazy" src="img/pca.png" alt="SE PCA: each point represents one RNA sample."></a><figcaption>SE PCA: each point represents one RNA sample.</figcaption></figure>
+<p><code>PCA/</code> uses all variable events with complete PSI, not just significant events. Check whether replicates cluster and whether any stand out. Flipping a principal axis preserves relative distances. Clustering alone cannot establish a treatment effect.</p>
+<figure><a href="img/heatmap.png" title="Enlarge figure"><img loading="lazy" src="img/heatmap.png" alt="SE heatmap: 53 event rows and eight sample columns in the historical strict analysis."></a><figcaption>SE heatmap: 53 event rows and eight sample columns in the historical strict analysis.</figcaption></figure>
+<p><code>heatmap/</code> includes only significant events with complete PSI. For multiple comparisons it uses the intersection of the significant lists. Check <code>counts.csv</code> and <code>SE_hm.csv</code> for counts and underlying values. Separation after selection by differential splicing is not independent validation.</p>
+<h2 id="plots-2">Bar and volcano plots</h2>
+<figure><a href="img/bar.png" title="Enlarge figure"><img loading="lazy" src="img/bar.png" alt="The historical sig01 bar plot shows 23 positive and 30 negative SE events."></a><figcaption>The historical sig01 bar plot shows 23 positive and 30 negative SE events.</figcaption></figure>
+<p><code>bar/</code> counts significant events, not unique genes. Negative ΔPSI means lower inclusion in KO under that event definition. <code>sig01/</code> contains the lists and PSI values. One historical SE had mean PSI of 0.583 in CTL and 0.757 in KO, a difference of about +0.174 with adjusted P around 0.034. It passed both thresholds.</p>
+<figure><a href="img/volcano.png" title="Enlarge figure"><img loading="lazy" src="img/volcano.png" alt="SE volcano plot: effect size and statistical evidence."></a><figcaption>SE volcano plot: effect size and statistical evidence.</figcaption></figure>
+<p>The horizontal axis shows ΔPSI. Higher points have smaller P values. Empirical zeroes appear at a finite height without changing the table. Look up exact values in <code>differential.csv</code>.</p>
+<h2 id="plots-3">What does UpSet count?</h2>
+<p>For one comparison with significant results, <code>upset/</code> shows intersections of <strong>genes</strong> associated with significant events across types. For multiple comparisons, it shows intersections of significant <strong>events</strong> by type and direction. One gene may contribute several events.</p>
+
+  <footer><a href="#review"><img class="icon" src="icons/arrow-left.svg" alt="">QC and result reuse</a>
+  <a class="next" href="#sequence">Sequence features<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="sequence"><div class="crumb">Analysis<img class="icon" src="icons/chevron-right.svg" alt="">Sequence features</div>
+  <h1>Sequence features</h1>
+<p>How do high- and low-PSI events differ within one condition? Use the core object <code>r</code> and a matching <strong>genome</strong> FASTA, not a transcript FASTA.</p>
+<h2 id="sequence-1">Group events and extract features</h2>
+<pre><code class="language-r">panels &lt;- sequences(r)
+subset(panels, panel == &quot;CTL_SE&quot;)
+</code></pre>
+<p>This calls <code>astkR::analyse_sequences(r, fasta, dest(&quot;Sequence_feature&quot;), low_psi=.25, high_psi=.75)</code>. For each condition and event type, calculate the mean PSI only when all four replicates have values. High is ≥ 0.75 and low is ≤ 0.25. Intermediate events are excluded. These groups are not restricted to significant events. <code>sequence_summary.csv</code> records thresholds, missing values and scorable windows.</p>
+<p>To compare significant increases and decreases, use <code>mode=&quot;significant&quot;</code> and a separate output path. With <code>psi_grouping=&quot;quantile&quot;</code>, thresholds specify quantiles instead of fixed PSI values. Use the same grouping in the epigenetic analysis. The sequence figures below come from historical compatibility runs.</p>
+<h2 id="sequence-2">Splice site strength and length</h2>
+<p><code>sss/</code> contains <code>splice_scores.csv</code> with MaxEntScan scores. The 5′ site uses 3 exonic and 6 intronic nucleotides. The 3′ site uses 20 intronic and 3 exonic nucleotides. Negative-strand sites follow transcriptional orientation. Scores are not probabilities. Missing scores are not low scores. Do not interpret terminal pseudo-sites as actual splice sites.</p>
+<figure><a href="img/sss.png" title="Enlarge figure"><img loading="lazy" src="img/sss.png" alt="Splice site scores for high- and low-PSI SE events in CTL."></a><figcaption>Splice site scores for high- and low-PSI SE events in CTL.</figcaption></figure>
+<p><code>len/element_len.csv</code> reports the log2 of the absolute difference between adjacent coordinates plus one, with the addition performed before taking the logarithm. <code>vcmp/</code> compares groups with a rank-sum test and BH adjustment within each panel and feature class. Events may share genes. Significance marks do not imply causation.</p>
+<h2 id="sequence-3">Three GC outputs</h2>
+<figure><a href="img/gcc.png" title="Enlarge figure"><img loading="lazy" src="img/gcc.png" alt="Mean GC across 75 bp sliding windows for high-PSI SE events in CTL."></a><figcaption>Mean GC across 75 bp sliding windows for high-PSI SE events in CTL.</figcaption></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Directory</th>
+<th>Defaults and purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>gcc</td>
+<td>75 bp sliding windows, 1 bp step, for local profiles</td>
+</tr>
+<tr>
+<td>gcc_b150</td>
+<td>150 bp windows for classifiers</td>
+</tr>
+<tr>
+<td>gcc_whole</td>
+<td>Entire retained flank for high versus low comparisons</td>
+</tr>
+</tbody></table></div>
+<p>Each flank starts at 150 bp. Removing the scoring window can leave 130, 144 or 147 bp. If the flank is shorter than the window, its actual length is used. The last two outputs can therefore be identical. In <code>gcc/CTL_SE_high_gcc/</code>, <code>gcc.csv</code> contains event-level values and <code>gcc.png</code> shows the mean profile.</p>
+
+  <footer><a href="#plots"><img class="icon" src="icons/arrow-left.svg" alt="">Reading the plots</a>
+  <a class="next" href="#go">Functional enrichment<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="go"><div class="crumb">Analysis<img class="icon" src="icons/chevron-right.svg" alt="">Functional enrichment</div>
+  <h1>Functional enrichment and comparison</h1>
+<p>This analysis uses <strong>genes</strong> associated with significant events. It deduplicates genes within each comparison and event type, then asks whether functional terms occur more often than expected against a background. It does not test gene upregulation or predict disruption of exon-encoded domains.</p>
+<h2 id="go-1">Run mouse GO biological process analysis</h2>
+<pre><code class="language-r">status &lt;- go_bp(r)
+read.csv(dest(&quot;enrich&quot;,&quot;ecmp&quot;,&quot;comparison_summary.csv&quot;))
+</code></pre>
+<p>The script calls <code>functional_enrichment()</code> with species <code>mm</code>, database <code>GO</code> and ontology <code>BP</code> (biological process). Both P and q cutoffs passed to the enrichment backend default to 0.1. <code>CC</code> denotes cellular component and <code>MF</code> molecular function. These cutoffs are separate from the differential splicing thresholds.</p>
+<p><code>enrich/Over_representation/</code> contains the overall results, <code>input_genes.csv</code>, <code>gene_mapping.csv</code> and <code>enrichment_summary.csv</code>. Check input and mapped gene counts and <code>status</code> first. <code>no_enriched_terms</code> means no terms passed filtering. For <code>no_test_result</code>, check annotation and gene set sizes. For errors, read <code>detail</code>. A failure is not a negative result.</p>
+<figure><a href="img/go.png" title="Enlarge figure"><img loading="lazy" src="img/go.png" alt="Historical A5 GO BP results under compatibility settings. Check counts, ratios and adjusted values in the CSV."></a><figcaption>Historical A5 GO BP results under compatibility settings. Check counts, ratios and adjusted values in the CSV.</figcaption></figure>
+<h2 id="go-2">Compare length groups</h2>
+<p><code>enrich/ecmp/</code> groups events using the absolute coordinate difference between the first two alternative sites plus one. Genes are deduplicated and tested separately within each group. Default intervals of 1–51, 51–251 and 251–1001 bp include both endpoints and overlap at boundaries. Longer events still enter the overall analysis. With <code>length_scheme=&quot;disjoint&quot;</code>, the intervals are 1–51, 52–250 and ≥251 bp. Genes can still occur in several groups.</p>
+<figure><a href="img/length.png" title="Enlarge figure"><img loading="lazy" src="img/length.png" alt="Historical SE length groups. A term found in one group does not establish a significant difference between groups."></a><figcaption>Historical SE length groups. A term found in one group does not establish a significant difference between groups.</figcaption></figure>
+<h2 id="go-3">Choose a background and databases</h2>
+<p>The default <code>background=&quot;annotation&quot;</code> uses the annotation background. If your question concerns only genes with tested events, use a separate directory for this sensitivity analysis. Different backgrounds may produce different terms.</p>
+<pre><code class="language-r">astkR::functional_enrichment(r, dest(&quot;go_tested&quot;),
+  organism = &quot;mm&quot;, databases = &quot;GO&quot;, ontology = &quot;BP&quot;,
+  background = &quot;tested&quot;, length_scheme = &quot;disjoint&quot;)
+</code></pre>
+<p><code>databases</code> also accepts <code>c(&quot;GO&quot;,&quot;KEGG&quot;,&quot;Reactome&quot;)</code>. KEGG and Reactome were not validated in this example. Set <code>compare_dir=NULL</code> for overall enrichment only. For custom GMT sets, use <code>astkR::enrich_results(r$significant, &quot;sets.gmt&quot;, dest(&quot;gmt&quot;), universe=unique(r$differential$gene_id[r$differential$tested]))</code>. This example pools event types. Match the ID system and versions.</p>
+
+  <footer><a href="#sequence"><img class="icon" src="icons/arrow-left.svg" alt="">Sequence features</a>
+  <a class="next" href="#epi">Epigenetic features<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="epi"><div class="crumb">Analysis<img class="icon" src="icons/chevron-right.svg" alt="">Epigenetic features</div>
+  <h1>Epigenetic feature analysis</h1>
+<p>Center each profile on a splice site and compare nearby H3K4me3 signals between high- and low-PSI events. This follows the signal matrix, average profile and heatmap workflow in ASTK.</p>
+<h2 id="epi-1">Check the tracks and run</h2>
+<pre><code class="language-r">print(tracks)
+table(r$samples$cohort)
+profile_tracks(r)
+</code></pre>
+<p>In this example, <code>tracks</code> maps CTL to SRR13521810 and KO to SRR13521809. The script processes two tracks at two bin sizes. To inspect a single call, use a new directory as below. Do not include the same features twice in a model.</p>
+<pre><code class="language-r">ctl &lt;- r$samples$name[r$samples$cohort == &quot;CTL&quot;]
+signal &lt;- astkR::analyse_epigenetics(
+  r, ctl, tracks[[&quot;CTL&quot;]], dest(&quot;example_ctl&quot;),
+  mark = &quot;H3K4me3&quot;, prefix = &quot;CTL&quot;, low_psi = .25, high_psi = .75,
+  exon_flank = 150L, intron_flank = 150L, bin_size = 5L,
+  alt_only = TRUE, plots = TRUE
+)
+head(signal)
+</code></pre>
+<h2 id="epi-2">Matrices and profiles</h2>
+<p>Look inside <code>Epigenetic/CTL/</code> and <code>Epigenetic/KO/</code>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>b5/H3K4me3</td>
+<td>Event CSVs with 150 bp on each side of alternative sites, 60 bins of 5 bp per site</td>
+</tr>
+<tr>
+<td>b5/H3K4me3_heatmap</td>
+<td>Individual and combined heatmaps, mean profiles and profile.csv</td>
+</tr>
+<tr>
+<td>b150/H3K4me3</td>
+<td>One 150 bp bin on each side of every site for model input</td>
+</tr>
+<tr>
+<td>signal_summary.csv and METHODS.txt under each bin size</td>
+<td>Event counts, missing bins, samples, thresholds and paths</td>
+</tr>
+</tbody></table></div>
+<p>Each bin uses the <strong>maximum signal</strong> over covered bases. No coverage gives NA. Negative-strand profiles are reversed into transcriptional orientation. The package applies no additional normalization. <code>b150</code> is not an average of the <code>b5</code> profile. The bin size must divide the combined flank width evenly.</p>
+<figure><a href="img/epi.png" title="Enlarge figure"><img loading="lazy" src="img/epi.png" alt="Historical SE example for the KO HOT+ track. The top shows the mean profile and the bottom shows variation across events."></a><figcaption>Historical SE example for the KO HOT+ track. The top shows the mean profile and the bottom shows variation across events.</figcaption></figure>
+<p>Heatmap rows are sorted independently by row mean for each group and site. Adjacent panels may have different events at the same row. Color clipping affects display only. Check <code>missing_signal</code> and the raw matrices. Do not arbitrarily replace missing signal with zero. Group differences suggest associations, not a causal effect of H3K4me3 on splicing.</p>
+
+  <footer><a href="#go"><img class="icon" src="icons/arrow-left.svg" alt="">Functional enrichment</a>
+  <a class="next" href="#ml">Machine learning<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="ml"><div class="crumb">Analysis<img class="icon" src="icons/chevron-right.svg" alt="">Machine learning</div>
+  <h1>Machine learning</h1>
+<p>Can sequence and epigenetic features distinguish <strong>high PSI from low PSI</strong> within one condition and event type? The classifier does not predict CTL versus KO or train a final deployment model.</p>
+<h2 id="ml-1">Inspect feature tables</h2>
+<p>Complete the sequence and epigenetic chapters first. Join alternative site scores, GC150 on both sides, adjacent element lengths and condition-specific H3K4me3 at all sites by <code>event_id</code>. For sequence alone, set <code>epi = FALSE</code> in both <code>features()</code> and <code>models()</code>.</p>
+<pre><code class="language-r">hi &lt;- features(&quot;CTL&quot;, &quot;SE&quot;, &quot;high&quot;, epi = TRUE)
+lo &lt;- features(&quot;CTL&quot;, &quot;SE&quot;, &quot;low&quot;, epi = TRUE)
+dim(hi)
+names(hi)
+stopifnot(identical(names(hi), names(lo)),
+          !length(intersect(hi$event_id, lo$event_id)))
+</code></pre>
+<p><code>merge_splice_features()</code> requires unique <code>event_id</code> values in the first column of every input block and identical ID sets within each label. Exclude PSI, significance, labels and sample IDs from features. Missing values, constant columns and scaling are handled within training folds.</p>
+<h2 id="ml-2">Train and evaluate</h2>
+<pre><code class="language-r">scores &lt;- models(r, methods = c(&quot;RF&quot;,&quot;SVM&quot;,&quot;KNN&quot;), epi = TRUE)
+scores[, c(&quot;group&quot;,&quot;type&quot;,&quot;algorithm&quot;,&quot;mean_auc&quot;,&quot;mean_balanced_accuracy&quot;)]
+</code></pre>
+<p>The example uses five-fold cross-validation grouped by gene with seed 42. Events from a gene never span training and test sets in the same split. Class balancing by downsampling applies only to training data. Each algorithm uses one parameter configuration by default. RF also runs one permutation. The following standalone example tries one algorithm with multiple configurations, enabling inner-fold tuning.</p>
+<pre><code class="language-r">fit &lt;- astkR::splice_classifier(hi, lo, dest(&quot;rf_tuning&quot;),
+  algorithm = &quot;RF&quot;, folds = 5L, inner_folds = 3L, seed = 42L,
+  grid = expand.grid(ntree = c(65L, 120L), nodesize = 5L, mtry = 3L))
+fit$summary
+</code></pre>
+<h2 id="ml-3">Interpret model evaluation</h2>
+<p><code>ML/model_summary.csv</code> summarizes conditions, event types and algorithms. Each model directory contains <code>summary.csv</code>, <code>metrics.csv</code>, <code>predictions.csv</code>, <code>tuning.csv</code> and <code>importance.csv</code>. Check gene counts per class and variation across folds first. Each class needs enough distinct genes for all outer and inner folds. If not, reduce the number of folds or stop modeling.</p>
+<figure><a href="img/roc.png" title="Enlarge figure"><img loading="lazy" src="img/roc.png" alt="Historical random forest ROC for CTL SE with strict PSI and the earlier track pairing. For illustration only."></a><figcaption>Historical random forest ROC for CTL SE with strict PSI and the earlier track pairing. For illustration only.</figcaption></figure>
+<p>High PSI is the positive class. <code>mean_auc</code> weights each fold equally. <code>pooled_auc</code> uses all out-of-fold predictions together. An AUC near 0.5 indicates nearly random ranking. For imbalanced classes, consider balanced accuracy as well. Model scores are not calibrated probabilities.</p>
+<figure><a href="img/importance.png" title="Enlarge figure"><img loading="lazy" src="img/importance.png" alt="Permutation importance with the earlier pairing: mean drop in held-out AUC after shuffling one column."></a><figcaption>Permutation importance with the earlier pairing: mean drop in held-out AUC after shuffling one column.</figcaption></figure>
+<p>A larger <code>auc_drop</code> suggests greater model reliance on a feature, not causality. Correlated features can substitute for one another. To measure the added value of epigenetic signals, compare sequence-only and combined models on identical events and folds. Do not use historical models as direct controls.</p>
+
+  <footer><a href="#epi"><img class="icon" src="icons/arrow-left.svg" alt="">Epigenetic features</a>
+  <a class="next" href="#files">Downloads and results<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="files"><div class="crumb">Reference<img class="icon" src="icons/chevron-right.svg" alt="">Downloads and results</div>
+  <h1>Example files and results</h1>
+<div class="actions"><a href="files/imef1.zip" download>Download iMEF1 files</a><a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz">Download R package</a></div>
+
+<h2 id="files-1">File list</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a download href="files/runs.csv">runs.csv</a></td>
+<td>Ten ENA records with FASTQ links, sizes and MD5 checksums</td>
+</tr>
+<tr>
+<td><a download href="files/prepare.sh">prepare.sh</a></td>
+<td>Linux / WSL steps for references, QC, quantification and tracks</td>
+</tr>
+<tr>
+<td><a download href="files/samples.csv">samples.csv</a></td>
+<td>Eight RNA samples with relative paths for R</td>
+</tr>
+<tr>
+<td><a download href="files/imef1.R">imef1.R</a></td>
+<td>Preflight, core, sequence, GO, epigenetic and modeling functions</td>
+</tr>
+</tbody></table></div>
+<p>The archive contains only these four files, not sequencing data, reference genomes or R dependencies. The SHA-256 of the stable R package release asset is <code>56684e22d908010e5bcb0522560b54001046dba8cb302757b301b881563120bd</code>.</p>
+<h2 id="files-2">Run the combined workflow</h2>
+<p>Complete <a href="#install">installation</a> and <a href="#design">data preparation</a>, then choose one of these workflows in R. <code>run_imef1()</code> connects multiple modules. Do not rerun it in a directory used for the step-by-step analysis.</p>
+<pre><code class="language-r">setwd(&quot;D:/imef1&quot;)
+source(&quot;imef1.R&quot;)
+out &lt;- &quot;result/imef1&quot;
+r &lt;- run_imef1(types = &quot;ALL&quot;, go = TRUE, epi = TRUE,
+               methods = c(&quot;RF&quot;,&quot;SVM&quot;,&quot;KNN&quot;))
+</code></pre>
+<p>With only quantifications and annotation, start with SE alone:</p>
+<pre><code class="language-r">source(&quot;imef1.R&quot;)
+out &lt;- &quot;result/core_SE&quot;
+r &lt;- run_imef1(types = &quot;SE&quot;, sequence = FALSE, go = FALSE,
+               epi = FALSE, methods = character())
+</code></pre>
+<p>With a genome but no ChIP data, keep sequence analysis and random forest: <code>run_imef1(epi=FALSE, go=FALSE, methods=&quot;RF&quot;)</code>. The default uses all event types and RF only. A full run needs substantial memory and disk space. Start with one event type.</p>
+<h2 id="files-3">Find your results</h2>
+<p>Paths below are relative to <code>out</code>. Plots, tables and result objects are stored here. Large upstream files remain in their input directories.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What to inspect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RESULTS.txt, samples.csv, sessionInfo.txt</td>
+<td>Direction of differences, groups and R environment</td>
+</tr>
+<tr>
+<td>events/, tpm/, psi/, psi_qc.csv</td>
+<td>Event definitions, abundances, inclusion and missing values</td>
+</tr>
+<tr>
+<td>dpsi/, sig01/</td>
+<td>All tests and selected events by type; combined tables at the root</td>
+</tr>
+<tr>
+<td>img/</td>
+<td>Five core plot types and supporting tables</td>
+</tr>
+<tr>
+<td>Sequence_feature/</td>
+<td>sequence_summary.csv, sequence feature tables and figures</td>
+</tr>
+<tr>
+<td>enrich/</td>
+<td>Status tables for Over_representation and ecmp</td>
+</tr>
+<tr>
+<td>Epigenetic/</td>
+<td>Signals and figures by condition and bin size</td>
+</tr>
+<tr>
+<td>ML/</td>
+<td>model_summary.csv, individual evaluations and feature tables</td>
+</tr>
+<tr>
+<td>result.rds, file_index.txt</td>
+<td>Core object and a file list generated when the combined workflow finishes</td>
+</tr>
+</tbody></table></div>
+<h2 id="files-4">Resume after interruption</h2>
+<p>Diagnose the failure and keep the original directory. If the core analysis finished, run <code>source(&quot;imef1.R&quot;)</code>, restore the original <code>out</code>, then use <code>r &lt;- readRDS(dest(&quot;result.rds&quot;))</code>. Call only modules that have not started. If a module left partial output, rerun its public function in a new directory. Do not mix old and new files. Rebuild dependent results after changing thresholds or samples.</p>
+
+  <footer><a href="#ml"><img class="icon" src="icons/arrow-left.svg" alt="">Machine learning</a>
+  <a class="next" href="#help">FAQ and references<img class="icon" src="icons/arrow-right.svg" alt=""></a></footer>
+  </section>
+<section id="help"><div class="crumb">Reference<img class="icon" src="icons/chevron-right.svg" alt="">FAQ and references</div>
+  <h1>Troubleshooting and references</h1>
+<h2 id="help-1">Installation and path errors</h2>
+<p><strong>Missing package or wrong version.</strong> Compare <code>.libPaths()</code>, <code>find.package(&quot;astkR&quot;)</code> and <code>packageVersion(&quot;astkR&quot;)</code>. Make sure RStudio and your terminal use the same R installation. Check the release asset name. On restricted networks, download the package elsewhere and transfer it.</p>
+<p><strong>File not found.</strong> Check <code>getwd()</code>, <code>file.exists(&quot;samples.csv&quot;)</code> and <code>file.exists(read.csv(&quot;samples.csv&quot;)$path)</code>. WSL&#39;s <code>/mnt/d/</code> corresponds to <code>D:/</code> on Windows. For Bash errors containing <code>$&#39;\r&#39;</code>, convert the script to LF line endings.</p>
+<p><strong>Output directory already exists.</strong> Core analysis requires a new final directory. Running <code>source()</code> again resets <code>out</code> to the tutorial default. Set it again before rerunning. Do not overwrite previous results.</p>
+<h2 id="help-2">Missing results or mostly NA values</h2>
+<p><strong>Transcript ID mismatch.</strong> Compare <code>Name</code> in <code>quant.sf</code> with <code>transcript_id</code> in the GTF. Check version suffixes and the Salmon index. Correct gene-level input, species mismatches or annotation versions at the source instead of forcing string replacements.</p>
+<p><strong>No significant events or an empty heatmap.</strong> Inspect <code>tested</code>, missing PSI, replicate counts, effect thresholds and <code>img/heatmap/counts.csv</code>. The intersection across comparisons may be empty. No significant results alone do not indicate a software failure.</p>
+<p><strong>Missing sequence scores or BigWig coverage.</strong> Check for a mix of GRCm38 and GRCm39, chromosome names like <code>chr1</code> versus <code>1</code>, and coverage of the regions in question. Make sure the FASTA contains genomic sequences, not transcripts.</p>
+<p><strong>Feature merge fails.</strong> Confirm that sequences and tracks use the same <code>r</code>, condition, type, high/low thresholds and all-site <code>b150</code> matrices. Do not shuffle rows, silently intersect IDs or fabricate samples to make a model run.</p>
+<h2 id="help-3">Reporting and feedback</h2>
+<p>Record the astkR version, GEO/SRR accessions, contrast, references, software and parameters, PSI policy, adjustment scope, track units, gene folds and random seed. Figures come from staged iMEF1 validation. The new tutorial has not been rerun end to end from FASTQ to final models. Do not report example numbers as your own results.</p>
+<pre><code class="language-r">help(package = &quot;astkR&quot;)
+help(&quot;run_astk&quot;, package = &quot;astkR&quot;)
+sessionInfo()
+</code></pre>
+<p>Include a minimal reproducible example, anonymized headers, versions and the complete error in <a href="https://github.com/ziaiblfd-droid/astkR/issues">GitHub Issues</a>. Check <code>samples.csv</code>, <code>METHODS.txt</code>, <code>psi_qc.csv</code> and RDS files for absolute paths before sharing.</p>
+<h2 id="help-4">Methods and data sources</h2>
+<ul>
+<li><a href="https://github.com/huang-sh/astk">ASTK repository</a> and <a href="https://huang-sh.github.io/astk-doc/">ASTK documentation</a>: workflow and feature design.</li>
+<li><a href="https://doi.org/10.1186/s13059-018-1417-1">SUPPA2</a>: event definitions and expression-based differential splicing.</li>
+<li><a href="https://doi.org/10.1089/1066527041410418">MaxEntScan</a>: splice site models. See the <a href="https://github.com/ziaiblfd-droid/astkR/blob/main/inst/maxent/NOTICE">NOTICE</a> for lookup table sources.</li>
+<li><a href="https://www.ebi.ac.uk/ena/browser/view/PRJNA694645">RNA-seq records</a> and <a href="https://www.ebi.ac.uk/ena/browser/view/PRJNA694649">ChIP-seq records</a>: experimental design and downloads.</li>
+<li><a href="https://www.gencodegenes.org/mouse/release_M25.html">GENCODE vM25</a>, <a href="https://salmon.readthedocs.io/">Salmon</a>, <a href="https://deeptools.readthedocs.io/">deepTools</a> and <a href="https://bioconductor.org/packages/clusterProfiler/">clusterProfiler</a>: annotation and analysis tools. Use <code>citation(&quot;clusterProfiler&quot;)</code> or the corresponding call for each package used.</li>
+</ul>
+
+  <footer><a href="#files"><img class="icon" src="icons/arrow-left.svg" alt="">Downloads and results</a>
+  </footer>
+  </section></main>
+<aside><h3>On this page</h3><div id="toc"></div>
+<a href="files/imef1.zip" download><img class="icon" src="icons/download.svg" alt="">Example files</a></aside></div>
+<dialog id="finder" aria-label="Search manual"><form method="dialog"><img class="icon" src="icons/search.svg" alt=""><input type="search" placeholder="Search chapters, functions or files" aria-label="Keywords" autofocus><button title="Close"><img class="icon" src="icons/x.svg" alt=""></button></form><div id="hits"></div></dialog>
+<dialog id="zoom" aria-label="Enlarge figure"><button title="Close"><img class="icon" src="icons/x.svg" alt=""></button><img alt=""></dialog>
+</body></html>

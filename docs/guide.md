@@ -1,11 +1,11 @@
 <!-- intro 入门指南 软件介绍 -->
 # astkR 使用手册
 
-用 R 分析可变剪接。以小鼠 **iMEF1** 为例，先找出处理前后发生变化的剪接事件，再结合序列和 H3K4me3 信号，观察哪些特征与外显子包含水平有关。
+**可变剪接（Alternative Splicing，AS）** 是指同一个基因的前体 RNA 通过不同的剪接方式，形成多种成熟 RNA 转录本。例如，同一段外显子可以在一种转录本中保留，在另一种转录本中被跳过。
 
-<div class="actions"><a href="#install">安装与自检</a><a href="#design">开始 iMEF1 实例</a></div>
+**astkR** 是一个用于可变剪接分析的 R 包。它从 Salmon 转录本定量结果和 GTF 注释中识别七类剪接事件，计算包含比例（PSI）及组间差值（ΔPSI），检验差异并绘图。还可进一步分析序列特征、功能富集和表观信号，或用机器学习区分高、低 PSI 事件。
 
-主教程使用稳定版 **0.6.1**。如果需要预检转录本匹配率、切换经验估计、调整校正范围或从已有结果重绘，请看[开发版：质控与结果复用](#review)。历史图表不是开发版的新测试结果。
+astkR 的分析流程与功能设计参考了 [ASTK（Alternative Splicing ToolKit）](https://github.com/huang-sh/astk)。本手册以小鼠 **iMEF1** 数据为例，分步介绍如何在 R 中完成分析。
 
 ## 从哪里开始
 
@@ -16,6 +16,8 @@
 | 转录本 quant.sf 和匹配 GTF | [填写样本表](#samples)，可以直接做差异剪接 |
 | 另有基因组 FASTA 或 BigWig | 核心分析后加入[序列](#sequence)或[表观特征](#epi) |
 | 已有 astkR 的 result.rds | [读取已有结果](#events)，从所需模块继续 |
+
+主教程使用稳定版 **0.6.1**。如果需要预检转录本匹配率、切换经验估计、调整校正范围或从已有结果重绘，请看[开发版：质控与结果复用](#review)。历史图表不是开发版的新测试结果。
 
 ## 先读懂一个事件
 
@@ -31,7 +33,7 @@
 2. **这些事件有何特点？** 比较高低 PSI 组的剪接位点强度、GC、长度和表观信号；对显著事件关联基因做过度代表分析。
 3. **特征能否区分高低 PSI？** 用 RF、SVM 或 KNN 在未参与训练的基因上评估分类表现。
 
-> astkR 是借鉴 [ASTK](https://huang-sh.github.io/astk-doc/#/zh-cn/content/epi_analysis) 框架的独立 R 实现，不是原版命令行软件。它不直接读 FASTQ、不发现注释外的新剪接位点，也不包含 NEASE、GSEA、GO 聚类、Motif 搜索或 ChromHMM。
+> astkR 不直接读取 FASTQ，不发现注释外的新剪接位点，也不包含 NEASE、GSEA、GO 聚类、Motif 搜索或 ChromHMM。
 
 <!-- install 入门指南 安装与自检 -->
 # 安装与自检

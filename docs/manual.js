@@ -2,6 +2,8 @@ const $ = s => document.querySelector(s)
 const all = s => [...document.querySelectorAll(s)]
 const chapters = all('main section')
 const menu = $('#menu')
+const language = $('#language')
+const english = document.documentElement.lang === 'en'
 const finder = $('#finder')
 const zoom = $('#zoom')
 const field = $('#finder input')
@@ -12,8 +14,15 @@ const toggle = open => {
   menu.innerHTML = icon(open ? 'x' : 'menu')
 }
 menu.onclick = () => toggle(!document.body.classList.contains('open'))
+language.ontoggle = () => {
+  if (language.open) toggle(false)
+}
+document.addEventListener('focusin', e => {
+  if (!language.contains(e.target)) language.open = false
+})
 $('main').addEventListener('click', () => toggle(false))
 document.addEventListener('click', e => {
+  if (!language.contains(e.target) || e.target.closest('#language a')) language.open = false
   const a = e.target.closest('a[href^="#"]')
   if (!a) return
   toggle(false)
@@ -21,9 +30,18 @@ document.addEventListener('click', e => {
   if (a.hash === location.hash) route()
 })
 let heads = []
+const languages = all('#language a')
 function highlight() {
-  const idx = Math.max(0,heads.findLastIndex(h=>h.getBoundingClientRect().top<135))
-  all('#toc a').forEach((a,i)=>a.classList.toggle('current',i===idx))
+  // Near the end of a short chapter the requested heading may not scroll to the top.
+  const target = heads.find(h => h.id === location.hash.slice(1))
+  const top = target?.getBoundingClientRect().top
+  const current = top >= 58 && top < innerHeight ? target :
+    heads.findLast(h => h.getBoundingClientRect().top < 135)
+  const id = current?.id || $('main section:not([hidden])').id
+  for (const link of languages) {
+    if (link.hash !== '#'+id) link.hash = id
+  }
+  all('#toc a').forEach((a,i)=>a.classList.toggle('current', heads[i] === (current || heads[0])))
 }
 function route() {
   const target = document.getElementById(location.hash.slice(1))
@@ -66,7 +84,7 @@ function search() {
   const matches = index.filter(x=>q ? [x.title,x.subtitle,x.text].join(' ').toLowerCase().includes(q):!x.subtitle)
   const list = $('#hits')
   list.replaceChildren()
-  if (!matches.length) list.textContent='没有匹配的章节，请换一个关键词。'
+  if (!matches.length) list.textContent=english ? 'No matching chapters. Try a different keyword.' : '没有匹配的章节，请换一个关键词。'
   for (const m of matches) {
     const a = document.createElement('a')
     a.href='#'+m.id
@@ -89,7 +107,13 @@ field.onkeydown=e=>{
 }
 document.addEventListener('keydown',e=>{
   if (e.key==='/' && !finder.open && !zoom.open) {e.preventDefault();$('#search').click()}
-  if (e.key==='Escape') toggle(false)
+  if (e.key==='Escape') {
+    toggle(false)
+    if (language.open) {
+      language.open = false
+      $('#language summary').focus()
+    }
+  }
 })
 for (const pre of all('pre')) {
   const text = pre.textContent.trimEnd()
@@ -97,7 +121,7 @@ for (const pre of all('pre')) {
   bar.className='toolbar'
   bar.textContent=pre.firstChild.className.replace('language-','').toUpperCase()
   const copy=document.createElement('button')
-  copy.title='复制代码'
+  copy.title=english ? 'Copy code' : '复制代码'
   copy.setAttribute('aria-label',copy.title)
   copy.innerHTML=icon('copy')
   copy.onclick=async()=>{
@@ -109,7 +133,7 @@ for (const pre of all('pre')) {
       range.selectNodeContents(pre)
       getSelection().removeAllRanges()
       getSelection().addRange(range)
-      copy.textContent='已选中，请手动复制'
+      copy.textContent=english ? 'Text selected. Copy manually.' : '已选中，请手动复制'
     }
     setTimeout(()=>copy.innerHTML=icon('copy'),1800)
   }

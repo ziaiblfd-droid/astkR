@@ -1,8 +1,10 @@
 # astkR
 
-独立的可变剪接分析 R 包。以 [ASTK](https://github.com/huang-sh/astk) 为方法框架，从 Salmon 转录本丰度和匹配的 GTF 出发，在 R 中识别注释支持的剪接事件、计算 PSI、检验差异，并整合序列与表观信号。
+可变剪接（Alternative Splicing，AS）使同一个基因的前体 RNA 能通过不同的剪接方式形成多种成熟 RNA 转录本。
 
-**[中文使用手册](https://ziaiblfd-droid.github.io/astkR/)** · [安装包](https://github.com/ziaiblfd-droid/astkR/releases/tag/v0.6.1) · [iMEF1 教程](https://ziaiblfd-droid.github.io/astkR/#design) · [反馈问题](https://github.com/ziaiblfd-droid/astkR/issues)
+**astkR** 是一个用于可变剪接分析的 R 包。从 Salmon 转录本定量和匹配的 GTF 出发，可识别七类剪接事件、计算 PSI 和 ΔPSI、检验差异并绘图，还支持序列特征、功能富集、表观信号分析和机器学习分类。分析流程与功能设计参考了 [ASTK（Alternative Splicing ToolKit）](https://github.com/huang-sh/astk)。
+
+**[中文使用手册](https://ziaiblfd-droid.github.io/astkR/)** · **[English manual](https://ziaiblfd-droid.github.io/astkR/en.html)** · [安装包](https://github.com/ziaiblfd-droid/astkR/releases/tag/v0.6.1) · [iMEF1 教程](https://ziaiblfd-droid.github.io/astkR/#design) · [反馈问题](https://github.com/ziaiblfd-droid/astkR/issues)
 
 ## 安装与自检
 

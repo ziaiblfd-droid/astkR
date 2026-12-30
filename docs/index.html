@@ -1,13 +1,16 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>astkR 使用手册</title><meta name="description" content="用 iMEF1 学习 astkR：从 RNA-seq、ChIP-seq 到差异剪接、序列特征、功能富集、表观分析与机器学习。">
+<title>软件介绍 · astkR</title><meta name="description" content="用 iMEF1 学习 astkR：从 RNA-seq、ChIP-seq 到差异剪接、序列特征、功能富集、表观分析与机器学习。">
+<link rel="alternate" hreflang="zh-CN" href="index.html"><link rel="alternate" hreflang="en" href="en.html">
 <link rel="icon" href="icons/dna.svg"><link rel="stylesheet" href="style.css"><script defer src="manual.js"></script></head>
 <body><header><div class="top">
 <button id="menu" title="章节目录" aria-label="章节目录" aria-expanded="false"><img class="icon" src="icons/menu.svg" alt=""></button>
 <a class="brand" href="#intro"><img class="icon" src="icons/dna.svg" alt="">astkR</a><span class="version">0.6.1</span>
 <span class="title">中文使用手册</span>
 <button id="search" title="搜索文档" aria-label="搜索文档"><img class="icon" src="icons/search.svg" alt=""><span>搜索文档</span><kbd>/</kbd></button>
+<details id="language"><summary lang="en">Language <img class="icon" src="icons/chevron-right.svg" alt=""></summary>
+<div><a lang="zh-CN" hreflang="zh-CN" href="index.html" aria-current="true">中文</a><a lang="en" hreflang="en" href="en.html">English</a></div></details>
 <a class="repo" href="https://github.com/ziaiblfd-droid/astkR" aria-label="GitHub"><img class="icon" src="icons/github.svg" alt=""><span>GitHub</span></a></div></header>
 <div class="layout"><nav aria-label="章节目录"><h3>入门指南</h3>
   <a href="#intro"><span>01</span>软件介绍</a>
@@ -26,10 +29,9 @@
   <a href="#files"><span>14</span>示例下载与结果索引</a>
   <a href="#help"><span>15</span>常见问题与引用</a></nav><main><section id="intro"><div class="crumb">入门指南<img class="icon" src="icons/chevron-right.svg" alt="">软件介绍</div>
   <h1>astkR 使用手册</h1>
-<p>用 R 分析可变剪接。以小鼠 <strong>iMEF1</strong> 为例，先找出处理前后发生变化的剪接事件，再结合序列和 H3K4me3 信号，观察哪些特征与外显子包含水平有关。</p>
-<div class="actions"><a href="#install">安装与自检</a><a href="#design">开始 iMEF1 实例</a></div>
-
-<p>主教程使用稳定版 <strong>0.6.1</strong>。如果需要预检转录本匹配率、切换经验估计、调整校正范围或从已有结果重绘，请看<a href="#review">开发版：质控与结果复用</a>。历史图表不是开发版的新测试结果。</p>
+<p><strong>可变剪接（Alternative Splicing，AS）</strong> 是指同一个基因的前体 RNA 通过不同的剪接方式，形成多种成熟 RNA 转录本。例如，同一段外显子可以在一种转录本中保留，在另一种转录本中被跳过。</p>
+<p><strong>astkR</strong> 是一个用于可变剪接分析的 R 包。它从 Salmon 转录本定量结果和 GTF 注释中识别七类剪接事件，计算包含比例（PSI）及组间差值（ΔPSI），检验差异并绘图。还可进一步分析序列特征、功能富集和表观信号，或用机器学习区分高、低 PSI 事件。</p>
+<p>astkR 的分析流程与功能设计参考了 <a href="https://github.com/huang-sh/astk">ASTK（Alternative Splicing ToolKit）</a>。本手册以小鼠 <strong>iMEF1</strong> 数据为例，分步介绍如何在 R 中完成分析。</p>
 <h2 id="intro-1">从哪里开始</h2>
 <div class="table"><table>
 <thead>
@@ -59,6 +61,7 @@
 <td><a href="#events">读取已有结果</a>，从所需模块继续</td>
 </tr>
 </tbody></table></div>
+<p>主教程使用稳定版 <strong>0.6.1</strong>。如果需要预检转录本匹配率、切换经验估计、调整校正范围或从已有结果重绘，请看<a href="#review">开发版：质控与结果复用</a>。历史图表不是开发版的新测试结果。</p>
 <h2 id="intro-2">先读懂一个事件</h2>
 <p>同一个基因可以产生不同转录本。以下是一个外显子跳跃事件（SE）：两种转录本的区别是中间那段外显子是否被保留。</p>
 <div class="splice"><div><span>包含</span><b></b><i></i><b></b><i></i><b></b><output id="inc">75 TPM</output></div><div><span>跳跃</span><b></b><i class="skip"></i><b></b><output id="exc">25 TPM</output></div><label>模拟 PSI <input type="range" aria-label="模拟包含比例" id="psi" value="75" min="0" max="100"><strong id="ratio">0.75</strong></label></div>
@@ -71,7 +74,7 @@
 <li><strong>特征能否区分高低 PSI？</strong> 用 RF、SVM 或 KNN 在未参与训练的基因上评估分类表现。</li>
 </ol>
 <blockquote>
-<p>astkR 是借鉴 <a href="https://huang-sh.github.io/astk-doc/#/zh-cn/content/epi_analysis">ASTK</a> 框架的独立 R 实现，不是原版命令行软件。它不直接读 FASTQ、不发现注释外的新剪接位点，也不包含 NEASE、GSEA、GO 聚类、Motif 搜索或 ChromHMM。</p>
+<p>astkR 不直接读取 FASTQ，不发现注释外的新剪接位点，也不包含 NEASE、GSEA、GO 聚类、Motif 搜索或 ChromHMM。</p>
 </blockquote>
 
   <footer>
@@ -652,7 +655,7 @@ fit$summary
   </section>
 <section id="files"><div class="crumb">查阅与下载<img class="icon" src="icons/chevron-right.svg" alt="">示例下载与结果索引</div>
   <h1>示例下载与结果索引</h1>
-<div class="actions"><a download href="files/imef1.zip" download>下载 iMEF1 教程文件</a><a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz">下载 R 包</a></div>
+<div class="actions"><a href="files/imef1.zip" download>下载 iMEF1 教程文件</a><a href="https://github.com/ziaiblfd-droid/astkR/releases/download/v0.6.1/astkR_0.6.1.tar.gz">下载 R 包</a></div>
 
 <h2 id="files-1">文件清单</h2>
 <div class="table"><table>
