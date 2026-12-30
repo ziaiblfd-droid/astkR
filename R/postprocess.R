@@ -1,4 +1,26 @@
-plot_results <- function(result, output_dir, upset_groups = names(result$psi)) {
+plot_results <- function(result, output_dir, upset_groups = names(result$psi),
+                         format = "png", pointsize = 12, dpi = NULL) {
+    devices <- grDevices::dev.list()
+    on.exit({
+        for (id in setdiff(grDevices::dev.list(), devices)) grDevices::dev.off(id)
+    }, add = TRUE)
+    open_plot <- function(filename, width, height, res) {
+        filename <- sub("[.]png$", paste0(".", format), filename)
+        w <- width / res
+        h <- height / res
+        resolution <- if (is.null(dpi)) res else dpi
+        switch(format,
+            png = grDevices::png(filename, w, h, units = "in", res = resolution, pointsize = pointsize),
+            tiff = grDevices::tiff(filename, w, h, units = "in", res = resolution,
+                                   compression = "lzw", pointsize = pointsize),
+            pdf = if (capabilities("cairo")) grDevices::cairo_pdf(filename, w, h, pointsize = pointsize)
+                  else grDevices::pdf(filename, w, h, pointsize = pointsize),
+            svg = grDevices::svg(filename, w, h, pointsize = pointsize))
+    }
+    scope <- result$parameters$adjust_scope
+    if (is.null(scope)) scope <- "gene"
+    p_label <- switch(scope, gene = "within-gene BH P", event_type = "within-type BH P",
+                      comparison = "within-comparison BH P", none = "raw P")
     plot_dir <- file.path(output_dir, "img")
     for (subdir in c("bar", "PCA", "heatmap", "volcano", "upset")) {
         dir.create(file.path(plot_dir, subdir), recursive = TRUE, showWarnings = FALSE)
@@ -14,7 +36,7 @@ plot_results <- function(result, output_dir, upset_groups = names(result$psi)) {
         for (type in types) {
             d <- result$differential[result$differential$group == group &
                                      result$differential$event_type == type, , drop = FALSE]
-            png(file.path(plot_dir, "volcano", paste0(label, "_", type, ".vol.png")),
+            open_plot(file.path(plot_dir, "volcano", paste0(label, "_", type, ".vol.png")),
                 width = 1200, height = 900, res = 150)
             valid <- is.finite(d$dpsi) & is.finite(d$p_value) & d$p_value >= 0
             if (any(valid)) {
@@ -27,7 +49,7 @@ plot_results <- function(result, output_dir, upset_groups = names(result$psi)) {
                 point_col <- ifelse(sig & d$dpsi[valid] > 0, "#D55E00",
                              ifelse(sig & d$dpsi[valid] < 0, "#0072B2", "#B8B8B8"))
                 plot(d$dpsi[valid], y, pch = 16, cex = .45, col = point_col,
-                     xlim = c(-1, 1), xlab = effect_label, ylab = "-log10(within-gene BH P)",
+                     xlim = c(-1, 1), xlab = effect_label, ylab = paste0("-log10(", p_label, ")"),
                      main = paste(group, type, "Volcano Plot"))
                 if (result$parameters$abs_dpsi > 0)
                     abline(v = c(-1, 1) * result$parameters$abs_dpsi, lty = 2, col = "#444444")
@@ -49,7 +71,7 @@ plot_results <- function(result, output_dir, upset_groups = names(result$psi)) {
         counts <- table(factor(sign(s$dpsi), levels = c(1, -1)), factor(s$event_type, levels = order))
         utils::write.csv(data.frame(event_type = order, plus = counts[1, ], minus = counts[2, ]),
                          file.path(plot_dir, "bar", paste0(label, "_bar(sig01).csv")), row.names = FALSE)
-        png(file.path(plot_dir, "bar", paste0(label, "_bar(sig01).png")),
+        open_plot(file.path(plot_dir, "bar", paste0(label, "_bar(sig01).png")),
             width = 1200, height = 1200, res = 160)
         graphics::par(mar = c(3.6, 4.5, 1, 1), mgp = c(2.3, .65, 0), las = 1)
         colors <- c("#72B6A1", "#E99675")
@@ -81,7 +103,7 @@ plot_results <- function(result, output_dir, upset_groups = names(result$psi)) {
         hm <- hm[rowSums(!is.finite(hm)) == 0, , drop = FALSE]
         heatmap_counts[[type]] <- data.frame(event_type = type, common_significant = length(selected),
                                               plotted = nrow(hm), samples = ncol(hm))
-        png(file.path(plot_dir, "heatmap", paste0(type, "_hm.png")),
+        open_plot(file.path(plot_dir, "heatmap", paste0(type, "_hm.png")),
             width = max(1200, ncol(hm) * 110), height = min(2200, max(950, nrow(hm) * 8)) +
                 20 * max(0, max(nchar(colnames(hm))) - 15), res = 125)
         if (nrow(hm) > 0L && ncol(hm) > 1L) {
@@ -135,7 +157,7 @@ plot_results <- function(result, output_dir, upset_groups = names(result$psi)) {
         } else {
             pca_matrix
         }
-        png(pca_file, 1400, 900, res = 150)
+        open_plot(pca_file, 1400, 900, res = 150)
         if (nrow(complete) > 1L && ncol(complete) > 1L) {
             pca_data <- t(complete)
             variable <- apply(pca_data, 2L, stats::sd) > 0
@@ -192,7 +214,7 @@ plot_results <- function(result, output_dir, upset_groups = names(result$psi)) {
             significant_gene_count = vapply(significant_genes, length, integer(1))
         ), file.path(upset_dir, "significant_gene_set_sizes.csv"), row.names = FALSE)
         plot_upset(significant_genes, file.path(upset_dir, "significant_gene"),
-                   "Significant-gene intersections by event type", "gene_count")
+                   "Significant-gene intersections by event type", "gene_count", open_plot)
     }
     if (length(groups) > 1L) {
         stopifnot(length(upset_groups) > 0L, all(upset_groups %in% groups), !anyDuplicated(upset_groups))
@@ -206,12 +228,12 @@ plot_results <- function(result, output_dir, upset_groups = names(result$psi)) {
             }), recursive = FALSE)
             plot_upset(signed, file.path(upset_dir, paste0(prefix, type)),
                        paste(type, "significant-event intersections by comparison and dPSI sign"),
-                       "event_count")
+                       "event_count", open_plot)
         }
     }
 }
 
-plot_upset <- function(sets, prefix, title, count_column) {
+plot_upset <- function(sets, prefix, title, count_column, open_plot = grDevices::png) {
     all_ids <- unique(unlist(sets, use.names = FALSE))
     labels <- names(sets)
     sizes <- lengths(lapply(sets, unique))
@@ -221,11 +243,12 @@ plot_upset <- function(sets, prefix, title, count_column) {
         empty <- data.frame(combination = character(), count = integer())
         names(empty)[2L] <- count_column
         utils::write.csv(empty, paste0(prefix, "_intersections.csv"), row.names = FALSE)
-        return(feature_png(paste0(prefix, "_upset.png"), function() {
-            graphics::plot.new()
-            graphics::title(title)
-            graphics::text(.5, .5, "No significant events")
-        }))
+        open_plot(paste0(prefix, "_upset.png"), 1280, 750, res = 125)
+        on.exit(grDevices::dev.off())
+        graphics::plot.new()
+        graphics::title(title)
+        graphics::text(.5, .5, "No significant events")
+        return(invisible(NULL))
     }
     membership <- do.call(cbind, lapply(sets, function(ids) all_ids %in% ids))
     keys <- apply(membership, 1L, function(x) paste(which(x), collapse = "&"))
@@ -242,7 +265,7 @@ plot_upset <- function(sets, prefix, title, count_column) {
 
     shown <- utils::head(as.integer(counts), 80L)
     n <- length(shown)
-    png(paste0(prefix, "_upset.png"), width = max(1400, 510 + n * 36),
+    open_plot(paste0(prefix, "_upset.png"), width = max(1400, 510 + n * 36),
         height = 870 + 45 * length(sets), res = 145)
     on.exit(grDevices::dev.off(), add = TRUE)
     graphics::layout(matrix(c(0, 2, 1, 3), nrow = 2L), widths = c(1, max(2.2, n / 12)),

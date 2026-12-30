@@ -1,4 +1,8 @@
 export(run_astk)
+export(check_astk_inputs)
+export(refilter_astk)
+export(plot_astk)
+export(astk_report)
 export(generate_events)
 export(sequence_features)
 export(enrich_results)

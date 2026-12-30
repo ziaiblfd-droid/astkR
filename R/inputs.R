@@ -75,7 +75,8 @@ prepare_samples <- function(samples, quant_dir) {
 read_quant <- function(path) {
     header <- strsplit(readLines(path, n = 1L, warn = FALSE), "\t", fixed = TRUE)
     cols <- if (length(header)) match(c("Name", "TPM"), header[[1L]]) else c(NA, NA)
-    if (anyNA(cols)) stop("Missing Salmon Name or TPM column: ", path, call. = FALSE)
+    if (anyNA(cols) || anyDuplicated(header[[1L]]))
+        stop("Missing Salmon Name or TPM column, or duplicate column: ", path, call. = FALSE)
     classes <- rep("NULL", length(header[[1L]]))
     classes[cols] <- c("character", "numeric")
     d <- utils::read.delim(path, quote = "", comment.char = "", colClasses = classes,
@@ -85,4 +86,41 @@ read_quant <- function(path) {
         stop("Invalid or duplicate transcript IDs or invalid TPM: ", path, call. = FALSE)
     }
     setNames(d$TPM, d$Name)
+}
+
+check_astk_inputs <- function(samples, gtf, quant_dir = NULL, event_type = "ALL") {
+    samples <- prepare_samples(samples, quant_dir)
+    events <- generate_events(input_file(gtf, "GTF"), event_types(event_type))
+    read_abundances(samples, events, matrix_needed = FALSE)$qc
+}
+
+read_abundances <- function(samples, events, matrix_needed = TRUE) {
+    distinct <- samples[!duplicated(samples$path), , drop = FALSE]
+    ids <- unique(unlist(lapply(events, function(e)
+        unlist(strsplit(e$total_transcripts, ",", fixed = TRUE), use.names = FALSE)),
+        use.names = FALSE))
+    quant <- setNames(lapply(distinct$path, read_quant), distinct$path)
+    matched <- vapply(quant, function(x) sum(ids %in% names(x)), integer(1))
+    qc <- data.frame(sample = distinct$name, transcripts = lengths(quant),
+        total_tpm = vapply(quant, sum, numeric(1)),
+        zero_tpm = vapply(quant, function(x) sum(x == 0), integer(1)),
+        event_transcripts = length(ids), matched = matched, missing = length(ids) - matched,
+        match_rate = if (length(ids)) matched / length(ids) else NA_real_,
+        row.names = NULL)
+    if (length(ids) && any(matched == 0L))
+        stop("No matching event transcript IDs: ", paste(qc$sample[matched == 0L], collapse = ", "),
+             ". Check GTF release and transcript ID versions.", call. = FALSE)
+    if (any(qc$missing > 0))
+        warning("Incomplete event transcript coverage: ", paste(qc$sample[qc$missing > 0], collapse = ", "),
+                ". Check GTF and index versions; see match_rate.", call. = FALSE)
+    if (any(qc$total_tpm == 0))
+        warning("All TPM values are zero: ", paste(qc$sample[qc$total_tpm == 0], collapse = ", "),
+                call. = FALSE)
+    tpm <- NULL
+    if (matrix_needed) {
+        transcripts <- unique(unlist(lapply(quant, names), use.names = FALSE))
+        tpm <- matrix(unlist(lapply(quant, function(x) unname(x[transcripts])), use.names = FALSE),
+                      length(transcripts), length(quant), dimnames = list(transcripts, names(quant)))
+    }
+    list(qc = qc, tpm = tpm)
 }

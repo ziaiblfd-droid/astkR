@@ -27,9 +27,13 @@ calculate_psi <- function(events, tpm, min_tpm, psi_policy = "astk") {
         # ASTK reports negligible inclusion as zero, even for zero total TPM.
         psi[incl$total <= 0.0001] <- 0
     }
-    psi[all$count == 0L | incl$count == 0L | all$total < min_tpm * all$count] <- NA_real_
+    below <- all$total < min_tpm * all$count
+    psi[all$count == 0L | incl$count == 0L | below] <- NA_real_
     qc <- data.frame(path = colnames(tpm), events = nrow(events),
                      incomplete = colSums(incomplete), zero_total = colSums(zero),
+                     below_min_tpm = colSums(!incomplete & all$total > 0 & below),
+                     measured_zero = colSums(!incomplete & all$total > 0 &
+                                             incl$total == 0 & is.finite(psi)),
                      missing_psi = colSums(!is.finite(psi)),
                      zero_as_zero = colSums(zero & psi == 0, na.rm = TRUE), row.names = NULL)
     list(psi = psi, abundance = all$total, qc = qc)

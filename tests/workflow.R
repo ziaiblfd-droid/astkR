@@ -73,7 +73,9 @@ local({
                        dimnames = list(c("inc", "skip"), c("zero", "partial", "tiny")))
     q <- astkR:::calculate_psi(events$SE, coverage, 0, "strict")
     stopifnot(q$psi[1, 1] == 0, is.na(q$psi[1, 2]), q$psi[1, 3] > 0,
-              q$qc$incomplete[2L] == 1)
+              q$qc$incomplete[2L] == 1, all(q$qc$measured_zero == c(1, 0, 0)),
+              all(astkR:::calculate_psi(events$SE, coverage, 2, "strict")$qc$below_min_tpm ==
+                  c(1, 0, 1)))
     ties <- astkR:::psi_groups(c(a = 0, b = .5, c = .5, d = .5, e = 1, f = NA), .25, .75, "quantile")
     stopifnot(identical(ties$ids, list(high = "e", low = "a")), ties$qc$excluded_ties == 3L,
               ties$qc$missing == 1L,

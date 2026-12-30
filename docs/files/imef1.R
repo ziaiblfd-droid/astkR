@@ -14,7 +14,7 @@ preflight <- function(sequence = TRUE, go = TRUE, epi = TRUE, methods = "RF") {
     missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
     if (length(missing)) stop("Install: ", paste(missing, collapse = ", "))
     if (epi) stopifnot(packageVersion("cpp11bigwig") >= "0.3.1")
-    stopifnot(packageVersion("astkR") == "0.6.1")
+    stopifnot(as.character(packageVersion("astkR")) %in% c("0.6.1", "0.6.1.9000"))
     s <- read.csv("samples.csv", colClasses = "character")
     stopifnot(nrow(s) == 8, all(s$group == "CTL_KO"), !anyDuplicated(s$name),
               !anyDuplicated(s$path), !anyDuplicated(s[c("condition","replicate")]),
@@ -31,10 +31,17 @@ preflight <- function(sequence = TRUE, go = TRUE, epi = TRUE, methods = "RF") {
     invisible(s)
 }
 
-core <- function(types = "ALL") {
+core <- function(types = "ALL", empirical = "astk", adjust_scope = "gene") {
     if (file.exists(out)) stop("Choose a new out directory, or read result.rds")
-    r <- astkR::run_astk("samples.csv", gtf, out, event_type = types,
-                         psi_policy = "strict", p_value = .05, abs_dpsi = .1)
+    args <- list(samples = "samples.csv", gtf = gtf, output_dir = out, event_type = types,
+                 psi_policy = "strict", p_value = .05, abs_dpsi = .1)
+    if (packageVersion("astkR") >= "0.6.1.9000") {
+        args$empirical <- empirical
+        args$adjust_scope <- adjust_scope
+    } else if (empirical != "astk" || adjust_scope != "gene") {
+        stop("These statistical options require astkR 0.6.1.9000")
+    }
+    r <- do.call(astkR::run_astk, args)
     writeLines(capture.output(sessionInfo()), dest("sessionInfo.txt"))
     print(table(r$differential$event_type, r$differential$tested))
     print(table(r$significant$event_type))

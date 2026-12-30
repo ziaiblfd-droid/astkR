@@ -6,6 +6,8 @@
 
 ## 安装与自检
 
+稳定版为 **0.6.1**，下方安装示例指向该版本。主分支 **0.6.1.9000** 是开发版，未以真实数据重新跑完整流程。见[开发版安装与示例](https://ziaiblfd-droid.github.io/astkR/#review)。
+
 R ≥ 4.1。核心分析无需 Python、Conda 或原版 ASTK。外部 FASTQ 预处理与 R 包安装分开。
 
 ```r
@@ -39,6 +41,12 @@ head(r$significant)
 | 高低 PSI 分类与交叉验证 | `merge_splice_features`、`splice_classifier` | randomForest、e1071 或 FNN |
 
 参见 `help(package = "astkR")` 和[分模块安装说明](https://ziaiblfd-droid.github.io/astkR/#install)。不直接读取原始 FASTQ，不发现注释外新剪接位点，不含 NEASE、GSEA、Motif 或 ChromHMM。
+
+## 开发版新增功能
+
+`check_astk_inputs()` 检查所选事件的转录本匹配率。`run_astk()` 另输出输入质控、核心参数、运行日志和 HTML 报告。历史默认值不变；推荐显式指定 `psi_policy = "strict"`，避免把零总量误作实测零包含。
+
+`empirical = "finite"` 是带并列值和加一处理的实验估计，并非已经校准的双侧检验。`adjust_scope` 可选 `gene`、`event_type`、`comparison` 或 `none`。用 `refilter_astk()` 从原始经验值重新校正与筛选，`plot_astk()` 导出核心图，`astk_report()` 生成报告。三个函数均可直接读取可信的 `result.rds`，无需原始定量文件。改变 PSI 或经验算法仍需重新计算。
 
 ## 来源
 
