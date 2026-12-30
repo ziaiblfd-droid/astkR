@@ -1,6 +1,6 @@
 # astkR
 
-独立的可变剪接分析 R 包。以 [ASTK](https://github.com/huang-sh/astk) 为方法框架，从 Salmon 转录本丰度和匹配的 GTF 出发，在 R 中识别注释支持的剪接事件、计算 PSI、检验差异，并整合序列与表观信号。非原版 ASTK 官方发行版。
+独立的可变剪接分析 R 包。以 [ASTK](https://github.com/huang-sh/astk) 为方法框架，从 Salmon 转录本丰度和匹配的 GTF 出发，在 R 中识别注释支持的剪接事件、计算 PSI、检验差异，并整合序列与表观信号。
 
 **[中文使用手册](https://ziaiblfd-droid.github.io/astkR/)** · [安装包](https://github.com/ziaiblfd-droid/astkR/releases/tag/v0.6.1) · [iMEF1 教程](https://ziaiblfd-droid.github.io/astkR/#design) · [反馈问题](https://github.com/ziaiblfd-droid/astkR/issues)
 
